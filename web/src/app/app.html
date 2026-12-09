@@ -1,0 +1,297 @@
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<p-toast position="bottom-center" [life]="3000"></p-toast>
+<div class="aplicacion">
+  <aside class="lateral">
+    <div class="marca"><span class="isotipo" aria-hidden="true">S</span>
+      <div><strong>SIET</strong><small>Inventario tecnológico</small></div>
+    </div>
+    <p class="etiqueta-menu">GESTIÓN DE EQUIPOS</p>
+    <nav aria-label="Navegación principal">
+      <button type="button" [class.activo]="vista() === 'inicio'"
+        [attr.aria-current]="vista() === 'inicio' ? 'page' : null" [disabled]="ocupado()"
+        (click)="cambiarVista('inicio')">Panel principal</button>
+      <button type="button" [class.activo]="vista() === 'registro'"
+        [attr.aria-current]="vista() === 'registro' ? 'page' : null" [disabled]="ocupado()"
+        (click)="cambiarVista('registro')">Registrar / editar equipo</button>
+      <button type="button" [class.activo]="vista() === 'inventario'"
+        [attr.aria-current]="vista() === 'inventario' ? 'page' : null" [disabled]="ocupado()"
+        (click)="cambiarVista('inventario')">Consultar inventario</button>
+    </nav>
+    <p class="pie-lateral">Control y organización<br>de equipos tecnológicos</p>
+  </aside>
+
+  <main id="contenido" tabindex="-1">
+    <header class="barra"><span>SIET / {{ vista() === 'inicio' ? 'Panel principal' : vista() === 'inventario' ?
+        'Inventario' : 'Información del equipo' }}</span><span class="version">Aplicación web</span></header>
+    <div class="contenido">
+      <!-- Región permanente para anunciar los resultados sin quitar el foco. -->
+      <p class="mensaje" role="status" aria-live="polite" aria-atomic="true" [class.error]="esError()"
+        [class.exito]="!esError()" [class.visible]="mensaje()">{{ mensaje() }}</p>
+      @if (cargando()) { <p class="cargando" role="status">Cargando inventario…</p> }
+      @if (falloCarga()) {
+      <div class="aviso-carga">El inventario puede estar incompleto o desactualizado. <button type="button"
+          [disabled]="ocupado()" (click)="cargar()">Actualizar</button></div>
+      }
+
+      @if (vista() === 'inicio') {
+      <section aria-labelledby="titulo-inicio">
+        <div class="cabecera">
+          <div>
+            <p class="sobretitulo">VISTA GENERAL</p>
+            <h1 id="titulo-inicio">Panel principal</h1>
+            <p class="subtitulo">Conoce el estado de tus equipos tecnológicos.</p>
+          </div><button type="button" class="primario" [disabled]="ocupado()" (click)="nuevo()">+ Registrar
+            equipo</button>
+        </div>
+        <div class="estadisticas">
+          @for (tarjeta of resumen(); track tarjeta.titulo) {
+          <article class="estadistica" [class]="'estadistica ' + tarjeta.clase">
+            <p>{{ tarjeta.titulo }}</p><strong>{{ tarjeta.valor }}</strong><small>Equipos registrados</small>
+          </article>
+          }
+        </div>
+        <div class="paneles">
+          <article class="panel">
+            <h2>Distribución por categoría</h2>
+            <p class="subtitulo">Resumen del inventario actual</p>
+            @for (categoria of distribucion(); track categoria.nombre) {
+            <div class="fila-categoria"><span>{{ categoria.nombre }}</span><span class="pista" aria-hidden="true"><span
+                  [style.width.%]="equipos().length ? categoria.cantidad / equipos().length * 100 : 0"></span></span><strong>{{
+                categoria.cantidad }}</strong></div>
+            }
+          </article>
+          <article class="panel">
+            <h2>Tu inventario, organizado</h2>
+            <p>Registra cada dispositivo con un código único, identifica su ubicación y mantén actualizado su estado.
+            </p>
+            <ul>
+              <li>Consulta y busca equipos.</li>
+              <li>Actualiza ubicación y responsable.</li>
+              <li>Confirma antes de eliminar un registro.</li>
+            </ul><button type="button" class="secundario" [disabled]="ocupado()"
+              (click)="cambiarVista('inventario')">Ver inventario</button>
+          </article>
+        </div>
+      </section>
+      }
+
+      @if (vista() === 'registro') {
+      <section aria-labelledby="titulo-registro">
+        <div class="cabecera">
+          <div>
+            <p class="sobretitulo">GESTIÓN DE INVENTARIO</p>
+            <h1 id="titulo-registro">{{ idEdicion() === null ? 'Registrar equipo' : 'Editar equipo' }}</h1>
+            <p class="subtitulo">Completa la información del dispositivo.</p>
+          </div><button type="button" class="secundario" [disabled]="ocupado()" (click)="cambiarVista('inventario')">Ver
+            inventario</button>
+        </div>
+        <div class="formulario-layout">
+          <article class="panel">
+            <h2>Información del equipo</h2>
+            <p class="subtitulo" id="ayuda-formulario">Los campos marcados con * son obligatorios.</p>
+            <form id="formulario-equipo" [formGroup]="formulario" (ngSubmit)="guardar()" novalidate
+              aria-describedby="ayuda-formulario" [attr.aria-busy]="guardando()">
+              <fieldset [disabled]="ocupado()">
+                <legend class="solo-lector">Datos del equipo</legend>
+                <div class="rejilla-formulario">
+                  <div class="campo"><label for="codigo">Código del equipo *</label><input id="codigo"
+                      formControlName="codigo" maxlength="30" required placeholder="Ej. EQ-001"
+                      [attr.aria-invalid]="invalido('codigo')" aria-describedby="error-codigo"><small id="error-codigo"
+                      class="error-campo">@if (invalido('codigo')) { Ingresa de 2 a 30 caracteres: letras, números y
+                      guiones entre grupos. }</small></div>
+                  <div class="campo"><label for="nombre">Nombre del equipo *</label><input id="nombre"
+                      formControlName="nombre" maxlength="100" required placeholder="Ej. Computadora Dell"
+                      [attr.aria-invalid]="invalido('nombre')" aria-describedby="error-nombre"><small id="error-nombre"
+                      class="error-campo">@if (invalido('nombre')) { Ingresa un nombre de 2 a 100 caracteres. }</small>
+                  </div>
+                  <div class="campo"><label for="categoria">Categoría *</label><select id="categoria"
+                      formControlName="categoria" required [attr.aria-invalid]="invalido('categoria')"
+                      aria-describedby="error-categoria">
+                      <option value="" disabled>Selecciona una categoría</option>@for (categoria of categorias; track
+                      categoria) { <option [value]="categoria">{{ categoria }}</option> }
+                    </select><small id="error-categoria" class="error-campo">@if (invalido('categoria')) { Selecciona
+                      una categoría válida. }</small></div>
+                  <div class="campo"><label for="estado">Estado *</label><select id="estado" formControlName="estado"
+                      required [attr.aria-invalid]="invalido('estado')" aria-describedby="error-estado">
+                      <option value="" disabled>Selecciona un estado</option>@for (estado of estados; track estado) {
+                      <option [value]="estado">{{ estado }}</option> }
+                    </select><small id="error-estado" class="error-campo">@if (invalido('estado')) { Selecciona un
+                      estado válido. }</small></div>
+                  <div class="campo"><label for="ubicacion">Ubicación *</label><input id="ubicacion"
+                      formControlName="ubicacion" maxlength="100" required placeholder="Ej. Laboratorio 2"
+                      [attr.aria-invalid]="invalido('ubicacion')" aria-describedby="error-ubicacion"><small
+                      id="error-ubicacion" class="error-campo">@if (invalido('ubicacion')) { Ingresa una ubicación de 2
+                      a 100 caracteres. }</small></div>
+                  <div class="campo"><label for="responsable">Responsable (opcional)</label><input id="responsable"
+                      formControlName="responsable" maxlength="100" placeholder="Ej. Personal del laboratorio"
+                      [attr.aria-invalid]="invalido('responsable')" aria-describedby="error-responsable"><small
+                      id="error-responsable" class="error-campo">@if (invalido('responsable')) { Ingresa de 2 a 100
+                      caracteres o deja el campo vacío. }</small></div>
+                  <div class="campo ancho"><label for="observaciones">Observaciones (opcional)</label><textarea
+                      id="observaciones" formControlName="observaciones" maxlength="1000" rows="4"
+                      placeholder="Detalles o características del equipo"
+                      [attr.aria-invalid]="invalido('observaciones')"
+                      aria-describedby="ayuda-observaciones error-observaciones"></textarea><small
+                      id="ayuda-observaciones">Máximo 1000 caracteres.</small><small id="error-observaciones"
+                      class="error-campo">@if (invalido('observaciones')) { Revisa la longitud y elimina caracteres de
+                      control no permitidos. }</small></div>
+                </div>
+                <div class="acciones-formulario"><button type="button" class="secundario" (click)="limpiar()">{{
+                    idEdicion() === null ? 'Limpiar' : 'Cancelar edición' }}</button><button type="submit"
+                    class="primario">{{ guardando() ? 'Guardando…' : idEdicion() === null ? 'Guardar equipo' :
+                    'Actualizar equipo' }}</button></div>
+              </fieldset>
+            </form>
+          </article>
+          <aside class="consejos">
+            <article class="consejo">
+              <h2>Antes de guardar</h2>
+              <p>Utiliza un código y un nombre únicos para cada equipo.</p>
+              <p>Verifica la categoría, el estado y la ubicación del dispositivo.</p>
+            </article>
+            <article class="panel">
+              <h2>Información opcional</h2>
+              <p>Agrega un responsable y observaciones cuando necesites aportar más detalles.</p>
+            </article>
+          </aside>
+        </div>
+      </section>
+      }
+
+      @if (vista() === 'inventario') {
+      <section aria-labelledby="titulo-inventario">
+        <div class="cabecera">
+          <div>
+            <p class="sobretitulo">GESTIÓN DE INVENTARIO</p>
+            <h1 id="titulo-inventario">Consulta de inventario</h1>
+            <p class="subtitulo">Localiza y administra tus equipos registrados.</p>
+          </div><button type="button" class="primario" [disabled]="ocupado()" (click)="nuevo()">+ Registrar
+            equipo</button>
+        </div>
+        <article class="panel panel-tabla" [attr.aria-busy]="ocupado()">
+          <div class="herramientas">
+            <div class="campo"><label for="buscar">Buscar equipo</label><input id="buscar" #buscador type="search"
+                [value]="consulta()" (input)="consulta.set(buscador.value)"
+                placeholder="Código, nombre, categoría o ubicación"></div>
+            <div class="campo"><label for="filtro">Filtrar por estado</label><select id="filtro" #selector
+                [value]="filtroEstado()" (change)="filtroEstado.set(selector.value)">
+                <option value="">Todos los estados</option>@for (estado of estados; track estado) { <option
+                  [value]="estado">{{ estado }}</option> }
+              </select></div><button type="button" class="secundario" [disabled]="ocupado()"
+              (click)="cargar()">Actualizar</button>
+          </div>
+          <div class="tabla-desplazable" role="region"
+            aria-label="Inventario: desplaza horizontalmente para ver todas las columnas" tabindex="0">
+            <table>
+              <caption class="solo-lector">Equipos tecnológicos registrados</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Código</th>
+                  <th scope="col">Equipo</th>
+                  <th scope="col">Categoría</th>
+                  <th scope="col">Ubicación</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (equipo of filtrados(); track equipo.id) {
+                <tr>
+                  <th scope="row">{{ equipo.codigo }}</th>
+                  <td>{{ equipo.nombre }}</td>
+                  <td>{{ equipo.categoria }}</td>
+                  <td>{{ equipo.ubicacion }}</td>
+                  <td><span class="estado" [class.disponible]="equipo.estado === 'Disponible'"
+                      [class.asignado]="equipo.estado === 'Asignado'"
+                      [class.mantenimiento]="equipo.estado === 'Mantenimiento'">{{ equipo.estado }}</span></td>
+                  <td>
+                    <div class="acciones-fila">
+                      <button type="button" class="editar" [disabled]="ocupado()" (click)="editar(equipo)"
+                        [attr.aria-label]="'Editar equipo ' + equipo.codigo">
+                        Editar
+                      </button>
+                      <button type="button" class="eliminar" [disabled]="ocupado()" (click)="eliminar(equipo)"
+                        [attr.aria-label]="'Eliminar equipo ' + equipo.codigo">
+                        Eliminar
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+                } @empty {
+                <tr>
+                  <td colspan="6" class="vacio">{{ cargando() ? 'Cargando equipos…' : falloCarga() ? 'No se pudo cargar
+                    el inventario.' : equipos().length ? 'No hay equipos que coincidan con la búsqueda.' : 'Todavía no
+                    hay equipos registrados.' }}</td>
+                </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <p class="conteo" role="status">Mostrando {{ filtrados().length }} de {{ equipos().length }} equipos</p>
+        </article>
+        <p class="nota">Los cambios se guardan mediante la API de SIET.</p>
+      </section>
+      }
+    </div>
+  </main>
+</div>
+<dialog #dialogoEliminar class="modal-eliminar" aria-labelledby="titulo-eliminar"
+  aria-describedby="descripcion-eliminar advertencia-eliminar" [attr.aria-busy]="eliminando()"
+  (cancel)="cancelarEliminar($event)" (close)="alCerrarEliminar()">
+  <div class="modal-contenido">
+    <div class="modal-cabecera">
+      <div class="modal-identidad">
+        <span class="icono-advertencia" aria-hidden="true">!</span>
+        <div>
+          <span class="modal-etiqueta">Confirmación</span>
+          <h2 id="titulo-eliminar">Eliminar equipo</h2>
+        </div>
+      </div>
+
+      <button type="button" class="cerrar-modal" aria-label="Cancelar eliminación y cerrar" [disabled]="eliminando()"
+        (click)="cancelarEliminar()">
+        ×
+      </button>
+    </div>
+
+    <p id="descripcion-eliminar">
+      ¿Deseas eliminar este equipo del inventario?
+    </p>
+
+    <div class="equipo-seleccionado">
+      <span class="etiqueta-equipo">Equipo que se eliminará</span>
+      <span class="codigo-seleccionado">
+        {{ equipoPorEliminar()?.codigo }}
+      </span>
+
+      <strong>
+        {{ equipoPorEliminar()?.nombre }}
+      </strong>
+    </div>
+
+    <div class="aviso-eliminacion">
+      <span aria-hidden="true">!</span>
+      <p id="advertencia-eliminar" class="advertencia-eliminar">
+        Esta acción no se puede deshacer.
+      </p>
+    </div>
+
+    <p class="error-modal" role="alert" aria-atomic="true">
+      {{ errorEliminacion() }}
+    </p>
+
+    <p class="estado-modal" role="status" aria-live="polite">
+      {{ eliminando() ? 'Eliminando equipo. Espera un momento…' : '' }}
+    </p>
+
+    <div class="modal-acciones">
+      <button type="button" class="secundario" autofocus [disabled]="eliminando()" (click)="cancelarEliminar()">
+        Cancelar
+      </button>
+
+      <button type="button" class="boton-confirmar-eliminar" [disabled]="eliminando()" (click)="confirmarEliminar()">
+        {{ eliminando() ? 'Eliminando…' : 'Eliminar equipo' }}
+      </button>
+    </div>
+  </div>
+</dialog>

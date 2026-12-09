@@ -1,0 +1,55 @@
+-- SIET: Sistema de Inventario de Equipos Tecnológicos.
+-- Motor: SQLite.
+-- Código y nombre únicos.
+-- Responsable y observaciones opcionales.
+
+CREATE TABLE IF NOT EXISTS equipos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+    codigo TEXT NOT NULL COLLATE NOCASE UNIQUE
+        CHECK (
+            length(trim(codigo)) BETWEEN 2 AND 30
+        ),
+
+    nombre TEXT NOT NULL COLLATE NOCASE UNIQUE
+        CHECK (
+            length(trim(nombre)) BETWEEN 2 AND 100
+        ),
+
+    categoria TEXT NOT NULL
+        CHECK (
+            categoria IN (
+                'Computadora',
+                'Impresora',
+                'Proyector',
+                'Router',
+                'Otro'
+            )
+        ),
+
+    estado TEXT NOT NULL
+        CHECK (
+            estado IN (
+                'Disponible',
+                'Asignado',
+                'Mantenimiento'
+            )
+        ),
+
+    ubicacion TEXT NOT NULL
+        CHECK (
+            length(trim(ubicacion)) BETWEEN 2 AND 100
+        ),
+
+    responsable TEXT
+        CHECK (
+            responsable IS NULL
+            OR length(trim(responsable)) BETWEEN 2 AND 100
+        ),
+
+    observaciones TEXT
+        CHECK (
+            observaciones IS NULL
+            OR length(observaciones) <= 1000
+        )
+);

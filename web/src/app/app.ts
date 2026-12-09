@@ -1,0 +1,289 @@
+// Pantallas de SIET. Requiere el servicio equipo-api.ts.
+import { Component, ElementRef, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
+import { firstValueFrom } from 'rxjs';
+import { MessageService } from 'primeng/api';
+import { Toast } from 'primeng/toast';
+import { Equipo, EquipoApi } from './equipo-api';
+
+type Vista = 'inicio' | 'registro' | 'inventario';
+
+// Validar el texto después de quitar espacios externos, como hace la API.
+function textoValido(minimo: number, maximo: number, obligatorio = false, multilinea = false): ValidatorFn {
+  return (control: AbstractControl): ValidationErrors | null => {
+    const texto = String(control.value ?? '').trim();
+    if (!texto) return obligatorio ? { texto: true } : null;
+    const controles = multilinea
+      ? /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/
+      : /[\u0000-\u001F\u007F]/;
+    return texto.length < minimo || texto.length > maximo || controles.test(texto)
+      ? { texto: true } : null;
+  };
+}
+
+
+
+@Component({
+  selector: 'app-root',
+  imports: [ReactiveFormsModule, Toast],
+  templateUrl: './app.html',
+  styleUrl: './app.css'
+})
+export class App implements OnInit {
+
+  @ViewChild('dialogoEliminar', { static: true })
+  private dialogoEliminar!: ElementRef<HTMLDialogElement>;
+  protected readonly equipoPorEliminar = signal<Equipo | null>(null);
+  protected readonly errorEliminacion = signal('');
+  private elementoAnterior: HTMLElement | null = null;
+
+  private readonly api = inject(EquipoApi);
+  private readonly fb = inject(FormBuilder);
+  private readonly messageService = inject(MessageService);
+
+  protected readonly vista = signal<Vista>('inicio');
+  protected readonly equipos = signal<Equipo[]>([]);
+  protected readonly cargando = signal(false);
+  protected readonly guardando = signal(false);
+  protected readonly eliminando = signal(false);
+  protected readonly ocupado = computed(() => this.cargando() || this.guardando() || this.eliminando());
+  protected readonly mensaje = signal('');
+  protected readonly esError = signal(false);
+  protected readonly falloCarga = signal(false);
+  protected readonly idEdicion = signal<number | null>(null);
+  protected readonly consulta = signal('');
+  protected readonly filtroEstado = signal('');
+  protected readonly categorias = ['Computadora', 'Impresora', 'Proyector', 'Router', 'Otro'];
+  protected readonly estados = ['Disponible', 'Asignado', 'Mantenimiento'];
+
+  protected readonly formulario = this.fb.nonNullable.group({
+    codigo: ['', [textoValido(2, 30, true), (control: AbstractControl) => {
+      const valor = String(control.value ?? '').trim();
+      return !valor || /^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*$/.test(valor)
+        ? null : { formato: true };
+    }]],
+    nombre: ['', textoValido(2, 100, true)],
+    categoria: ['', [Validators.required, Validators.pattern(/^(Computadora|Impresora|Proyector|Router|Otro)$/)]],
+    estado: ['', [Validators.required, Validators.pattern(/^(Disponible|Asignado|Mantenimiento)$/)]],
+    ubicacion: ['', textoValido(2, 100, true)],
+    responsable: ['', textoValido(2, 100)],
+    observaciones: ['', textoValido(1, 1000, false, true)]
+  });
+
+  protected readonly resumen = computed(() => [
+    { titulo: 'Total de equipos', valor: this.equipos().length, clase: 'azul' },
+    { titulo: 'Disponibles', valor: this.equipos().filter(e => e.estado === 'Disponible').length, clase: 'verde' },
+    { titulo: 'Asignados', valor: this.equipos().filter(e => e.estado === 'Asignado').length, clase: 'violeta' },
+    { titulo: 'En mantenimiento', valor: this.equipos().filter(e => e.estado === 'Mantenimiento').length, clase: 'ambar' }
+  ]);
+
+  protected readonly distribucion = computed(() => this.categorias.map(nombre => ({
+    nombre,
+    cantidad: this.equipos().filter(e => e.categoria === nombre).length
+  })));
+
+  protected readonly filtrados = computed(() => {
+    const texto = this.consulta().trim().toLocaleLowerCase('es');
+    return this.equipos().filter(e =>
+      (!texto || `${e.codigo} ${e.nombre} ${e.categoria} ${e.ubicacion}`.toLocaleLowerCase('es').includes(texto)) &&
+      (!this.filtroEstado() || e.estado === this.filtroEstado())
+    );
+  });
+
+  ngOnInit(): void { void this.cargar(); }
+
+  protected cambiarVista(vista: Vista): void {
+    if (this.ocupado()) return;
+    this.vista.set(vista);
+  }
+
+  protected nuevo(): void {
+    if (this.ocupado()) return;
+    this.limpiar();
+    this.ocultarMensaje();
+    this.vista.set('registro');
+  }
+
+  protected limpiar(): void {
+    this.formulario.reset();
+    this.idEdicion.set(null);
+  }
+
+  protected invalido(campo: keyof typeof this.formulario.controls): boolean {
+    const control = this.formulario.controls[campo];
+    return control.invalid && control.touched;
+  }
+
+  protected async cargar(): Promise<void> {
+    if (this.cargando()) return;
+    this.cargando.set(true);
+    try {
+      this.equipos.set(await firstValueFrom(this.api.listar()));
+      this.falloCarga.set(false);
+    } catch (error) {
+      this.falloCarga.set(true);
+      console.error('SIET: consulta del inventario', error);
+      this.mostrar('No se pudo actualizar el inventario. Verifica que la API esté en ejecución y pulsa Actualizar.', true);
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  protected async guardar(): Promise<void> {
+    if (this.ocupado()) return;
+    this.formulario.markAllAsTouched();
+    if (this.formulario.invalid) {
+      this.mostrar('Revisa los campos señalados antes de guardar.', true);
+      setTimeout(() => document.querySelector<HTMLElement>('#formulario-equipo [aria-invalid="true"]')?.focus(), 0);
+      return;
+    }
+    const datos = this.formulario.getRawValue();
+    for (const campo of Object.keys(datos) as (keyof typeof datos)[]) datos[campo] = datos[campo].trim();
+    const id = this.idEdicion();
+    this.guardando.set(true);
+    this.ocultarMensaje();
+    try {
+      if (id === null) await firstValueFrom(this.api.agregar(datos));
+      else await firstValueFrom(this.api.actualizar(id, datos));
+      this.limpiar();
+      this.consulta.set('');
+      this.filtroEstado.set('');
+      this.vista.set('inventario');
+      await this.cargar();
+      this.mostrar(this.falloCarga()
+        ? 'El equipo se guardó, pero no se pudo actualizar la lista. Pulsa Actualizar para reintentar.'
+        : id === null ? 'Equipo registrado correctamente.' : 'Equipo actualizado correctamente.', this.falloCarga());
+    } catch (error) {
+      this.mostrar(this.descripcionError(error), true);
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  protected editar(equipo: Equipo): void {
+    if (this.ocupado()) return;
+    this.limpiar();
+    this.formulario.setValue({
+      codigo: equipo.codigo, nombre: equipo.nombre, categoria: equipo.categoria,
+      estado: equipo.estado, ubicacion: equipo.ubicacion,
+      responsable: equipo.responsable ?? '', observaciones: equipo.observaciones ?? ''
+    });
+    this.idEdicion.set(equipo.id);
+    this.ocultarMensaje();
+    this.vista.set('registro');
+  }
+
+  // protected async eliminar(equipo: Equipo): Promise<void> {
+  //   if (this.ocupado() || !window.confirm(`¿Eliminar el equipo ${equipo.codigo} (${equipo.nombre})?`)) return;
+  //   this.eliminando.set(true);
+  //   try {
+  //     await firstValueFrom(this.api.eliminar(equipo.id));
+  //     // Retirar inmediatamente el registro confirmado por el servidor.
+  //     this.equipos.update(lista => lista.filter(e => e.id !== equipo.id));
+  //     if (this.idEdicion() === equipo.id) this.limpiar();
+  //     this.mostrar('Equipo eliminado correctamente.');
+  //   } catch (error) {
+  //     this.mostrar(this.descripcionError(error), true);
+  //   } finally {
+  //     this.eliminando.set(false);
+  //   }
+  // }
+
+  private mostrar(texto: string, error = false): void {
+    if (error) {
+      this.esError.set(true);
+      this.mensaje.set(texto);
+      return;
+    }
+
+    this.ocultarMensaje();
+    this.showSuccess(texto);
+  }
+
+  private ocultarMensaje(): void {
+    this.mensaje.set('');
+    this.esError.set(false);
+  }
+
+  private showSuccess(texto: string): void {
+    this.messageService.add({
+      severity: 'success',
+      summary: 'Operación completada',
+      detail: texto,
+      life: 3000
+    });
+  }
+
+  private descripcionError(error: unknown): string {
+    console.error('SIET:', error);
+    if (error instanceof HttpErrorResponse) {
+      if (error.status === 0) return 'No se pudo conectar con la API. Comprueba que esté funcionando en el puerto 3000.';
+      const errores: unknown = error.error?.errores;
+      if (Array.isArray(errores) && errores.every(e => typeof e === 'string')) return errores.join(' ');
+    }
+    return 'No se pudo completar la operación. Inténtalo nuevamente.';
+  }
+
+  protected eliminar(equipo: Equipo): void {
+    if (this.ocupado()) return;
+
+    this.elementoAnterior =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+
+    this.equipoPorEliminar.set(equipo);
+    this.errorEliminacion.set('');
+
+    this.dialogoEliminar.nativeElement.showModal();
+  }
+
+  // Cancelar mediante el botón o la tecla Escape.
+  protected cancelarEliminar(evento?: Event): void {
+    evento?.preventDefault();
+    // Evitar cerrar mientras se procesa la eliminación.
+    if (this.eliminando()) return;
+    this.dialogoEliminar.nativeElement.close();
+  }
+
+  // Limpiar la selección y devolver el foco.
+  protected alCerrarEliminar(): void {
+    this.equipoPorEliminar.set(null);
+    this.errorEliminacion.set('');
+    const elemento = this.elementoAnterior;
+    this.elementoAnterior = null;
+    requestAnimationFrame(() => {
+      if (elemento?.isConnected) {
+        elemento.focus();
+      } else {
+        // Si el equipo fue eliminado, su botón ya no existe.
+        document.querySelector<HTMLInputElement>('#buscar')?.focus();
+      }
+    });
+  }
+
+  // Ejecutar la eliminación después de confirmar.
+  protected async confirmarEliminar(): Promise<void> {
+    const equipo = this.equipoPorEliminar();
+    if (!equipo || this.ocupado()) return;
+    this.eliminando.set(true);
+    this.errorEliminacion.set('');
+    try {
+      await firstValueFrom(this.api.eliminar(equipo.id));
+      this.equipos.update(lista =>
+        lista.filter(item => item.id !== equipo.id)
+      );
+      if (this.idEdicion() === equipo.id) {
+        this.limpiar();
+      }
+      this.mostrar('Equipo eliminado correctamente.');
+      this.dialogoEliminar.nativeElement.close();
+    } catch (error) {
+      // Mantener el modal abierto y mostrar el error dentro de él.
+      this.errorEliminacion.set(this.descripcionError(error));
+    } finally {
+      this.eliminando.set(false);
+    }
+  }
+}

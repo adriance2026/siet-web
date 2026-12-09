@@ -1,0 +1,227 @@
+/* Estilos globales de SIET. */
+
+html {
+    box-sizing: border-box;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: inherit;
+}
+
+body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+    background: #f5f7fb;
+    color: #203047;
+    line-height: 1.5;
+}
+
+button,
+input,
+select,
+textarea {
+    font: inherit;
+}
+
+.modal-eliminar {
+    width: min(460px, calc(100% - 32px));
+    max-height: calc(100dvh - 32px);
+    padding: 0;
+    border: 1px solid #e0e6ef;
+    border-radius: 20px;
+    background: #fff;
+    color: #203047;
+    box-shadow: 0 24px 70px rgba(15, 30, 55, .25);
+    overflow-y: auto;
+}
+
+.modal-eliminar::backdrop {
+    background: rgba(15, 30, 55, .58);
+    backdrop-filter: blur(3px);
+}
+
+.modal-contenido {
+    padding: 28px;
+}
+
+.modal-cabecera {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+}
+
+.modal-identidad {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.icono-advertencia {
+    display: grid;
+    place-items: center;
+    flex: 0 0 48px;
+    width: 48px;
+    height: 48px;
+    border-radius: 15px;
+    background: #fff0ee;
+    color: #b42318;
+    font-size: 24px;
+    font-weight: 800;
+}
+
+.modal-etiqueta {
+    display: block;
+    margin-bottom: 2px;
+    color: #a33a32;
+    font-size: 10px;
+    font-weight: 750;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+}
+
+.modal-eliminar h2 {
+    margin: 0;
+    color: #203047;
+    font-size: 21px;
+    line-height: 1.3;
+}
+
+.cerrar-modal {
+    display: grid;
+    place-items: center;
+    flex: 0 0 40px;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0;
+    border-radius: 12px;
+    background: #f3f5f8;
+    color: #52627a;
+    font-size: 23px;
+}
+
+.modal-eliminar p {
+    color: #52627a;
+}
+
+#descripcion-eliminar {
+    margin: 22px 0 0;
+    font-size: 14px;
+}
+
+.equipo-seleccionado {
+    display: grid;
+    gap: 4px;
+    margin: 16px 0 0;
+    padding: 16px;
+    border: 1px solid #e0e6ef;
+    border-radius: 14px;
+    background: #f7f9fc;
+    overflow-wrap: anywhere;
+}
+
+.etiqueta-equipo {
+    margin-bottom: 3px;
+    color: #69798e;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+}
+
+.codigo-seleccionado {
+    color: #315dcc;
+    font-size: 12px;
+    font-weight: 750;
+}
+
+.equipo-seleccionado strong {
+    color: #203047;
+    font-size: 14px;
+}
+
+.aviso-eliminacion {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 16px;
+    padding: 11px 13px;
+    border: 1px solid #f1d4d0;
+    border-radius: 12px;
+    background: #fff7f6;
+}
+
+.aviso-eliminacion > span {
+    display: grid;
+    place-items: center;
+    flex: 0 0 20px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #fbe2df;
+    color: #a12820;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.modal-eliminar .advertencia-eliminar {
+    margin: 0;
+    color: #8d3328;
+    font-size: 12px;
+}
+
+.modal-eliminar .error-modal {
+    margin: 14px 0 0;
+    color: #a12820;
+    font-size: 13px;
+}
+
+.error-modal:empty,
+.estado-modal:empty {
+    display: none;
+}
+
+.estado-modal {
+    font-size: 12px;
+}
+
+.modal-acciones {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 22px;
+    padding-top: 18px;
+    border-top: 1px solid #e8ecf2;
+}
+
+.modal-acciones .secundario {
+    background: #fff;
+    border-color: #d3dbe6;
+    color: #34445a;
+}
+
+.boton-confirmar-eliminar {
+    background: #b42318;
+    color: #fff;
+}
+
+.boton-confirmar-eliminar:hover:not(:disabled) {
+    background: #971b12;
+    filter: none;
+}
+
+@media (max-width: 480px) {
+    .modal-contenido {
+        padding: 20px;
+    }
+
+    .modal-acciones {
+        flex-direction: column;
+    }
+
+    .modal-acciones button {
+        width: 100%;
+    }
+}
