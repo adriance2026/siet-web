@@ -58,7 +58,7 @@ export interface Auditoria {
 export class EquipoApi {
     private readonly http = inject(HttpClient);
 
-    private readonly url = '/api/equipos';
+    private readonly url = 'https://siet-web-68qp.onrender.com/api/equipos';
 
     listar() {
         return this.http.get<Equipo[]>(this.url);
