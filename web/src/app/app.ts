@@ -5,9 +5,9 @@ import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Va
 import { firstValueFrom } from 'rxjs';
 import { MessageService } from 'primeng/api';
 import { Toast } from 'primeng/toast';
-import { Equipo, EquipoApi } from './equipo-api';
+import { Auditoria, Equipo, EquipoApi, Mantenimiento } from './equipo-api';
 
-type Vista = 'inicio' | 'registro' | 'inventario';
+type Vista = 'inicio' | 'registro' | 'inventario' | 'bitacora' | 'auditoria';
 
 // Validar el texto después de quitar espacios externos, como hace la API.
 function textoValido(minimo: number, maximo: number, obligatorio = false, multilinea = false): ValidatorFn {
@@ -52,6 +52,16 @@ export class App implements OnInit {
   protected readonly esError = signal(false);
   protected readonly falloCarga = signal(false);
   protected readonly idEdicion = signal<number | null>(null);
+  protected readonly equipoBitacora = signal<Equipo | null>(null);
+  protected readonly mantenimientos = signal<Mantenimiento[]>([]);
+  protected readonly cargandoBitacora = signal(false);
+  protected readonly guardandoBitacora = signal(false);
+  protected readonly auditoria = signal<Auditoria[]>([]);
+  protected readonly cargandoAuditoria = signal(false);
+  protected readonly temaOscuro = signal(false);
+  protected readonly equipoInforme = signal<Equipo | null>(null);
+  protected readonly mantenimientosInforme = signal<Mantenimiento[]>([]);
+  protected readonly cargandoInforme = signal(false);
   protected readonly consulta = signal('');
   protected readonly filtroEstado = signal('');
   protected readonly categorias = ['Computadora', 'Impresora', 'Proyector', 'Router', 'Otro'];
@@ -69,6 +79,14 @@ export class App implements OnInit {
     ubicacion: ['', textoValido(2, 100, true)],
     responsable: ['', textoValido(2, 100)],
     observaciones: ['', textoValido(1, 1000, false, true)]
+  });
+
+  protected readonly formularioMantenimiento = this.fb.nonNullable.group({
+    fecha: ['', [Validators.required]],
+    tipo: ['', [Validators.required, Validators.pattern(/^(Preventivo|Correctivo|Diagnóstico|Actualización)$/)]],
+    descripcion: ['', textoValido(5, 1000, true, true)],
+    tecnico: ['', textoValido(2, 100, true)],
+    resultado: ['', [Validators.required, Validators.pattern(/^(Operativo|Pendiente|Fuera de servicio)$/)]]
   });
 
   protected readonly resumen = computed(() => [
@@ -91,11 +109,45 @@ export class App implements OnInit {
     );
   });
 
-  ngOnInit(): void { void this.cargar(); }
+  ngOnInit(): void {
+    const guardado = localStorage.getItem('siet-tema');
+    this.temaOscuro.set(guardado === 'oscuro');
+    document.documentElement.dataset['tema'] = this.temaOscuro() ? 'oscuro' : 'claro';
+    void this.cargar();
+  }
+
+  protected cambiarTema(): void {
+    const oscuro = !this.temaOscuro();
+    this.temaOscuro.set(oscuro);
+    document.documentElement.dataset['tema'] = oscuro ? 'oscuro' : 'claro';
+    localStorage.setItem('siet-tema', oscuro ? 'oscuro' : 'claro');
+  }
 
   protected cambiarVista(vista: Vista): void {
     if (this.ocupado()) return;
     this.vista.set(vista);
+    if (vista === 'auditoria') void this.cargarAuditoria();
+  }
+
+  protected async cargarAuditoria(): Promise<void> {
+    if (this.cargandoAuditoria()) return;
+    this.cargandoAuditoria.set(true);
+    try {
+      this.auditoria.set(await firstValueFrom(this.api.listarAuditoria()));
+    } catch (error) {
+      this.mostrar(this.descripcionError(error), true);
+    } finally {
+      this.cargandoAuditoria.set(false);
+    }
+  }
+
+  protected descripcionAuditoria(registro: Auditoria): string {
+    if (typeof registro.detalle === 'string') return registro.detalle;
+    try {
+      return JSON.stringify(registro.detalle, null, 2);
+    } catch {
+      return 'Movimiento registrado.';
+    }
   }
 
   protected nuevo(): void {
@@ -172,6 +224,88 @@ export class App implements OnInit {
     this.idEdicion.set(equipo.id);
     this.ocultarMensaje();
     this.vista.set('registro');
+  }
+
+  protected readonly tiposMantenimiento = ['Preventivo', 'Correctivo', 'Diagnóstico', 'Actualización'];
+  protected readonly resultadosMantenimiento = ['Operativo', 'Pendiente', 'Fuera de servicio'];
+
+  protected abrirBitacora(equipo: Equipo): void {
+    if (this.ocupado()) return;
+    this.equipoBitacora.set(equipo);
+    this.formularioMantenimiento.reset({
+      fecha: new Date().toISOString().slice(0, 10),
+      tipo: 'Preventivo',
+      descripcion: '',
+      tecnico: '',
+      resultado: 'Operativo'
+    });
+    this.vista.set('bitacora');
+    void this.cargarBitacora();
+  }
+
+  protected async imprimirInforme(equipo: Equipo): Promise<void> {
+    if (this.cargandoInforme()) return;
+    this.cargandoInforme.set(true);
+    this.equipoInforme.set(equipo);
+    this.mantenimientosInforme.set([]);
+    try {
+      this.mantenimientosInforme.set(
+        await firstValueFrom(this.api.listarMantenimientos(equipo.id))
+      );
+    } catch (error) {
+      this.mostrar(this.descripcionError(error), true);
+    } finally {
+      this.cargandoInforme.set(false);
+      setTimeout(() => window.print(), 0);
+    }
+  }
+
+  protected async cargarBitacora(): Promise<void> {
+    const equipo = this.equipoBitacora();
+    if (!equipo || this.cargandoBitacora()) return;
+    this.cargandoBitacora.set(true);
+    try {
+      this.mantenimientos.set(
+        await firstValueFrom(this.api.listarMantenimientos(equipo.id))
+      );
+    } catch (error) {
+      this.mostrar(this.descripcionError(error), true);
+    } finally {
+      this.cargandoBitacora.set(false);
+    }
+  }
+
+  protected async guardarMantenimiento(): Promise<void> {
+    const equipo = this.equipoBitacora();
+    if (!equipo || this.guardandoBitacora()) return;
+    this.formularioMantenimiento.markAllAsTouched();
+    if (this.formularioMantenimiento.invalid) {
+      this.mostrar('Revisa los campos de la bitácora antes de guardar.', true);
+      return;
+    }
+
+    const datos = this.formularioMantenimiento.getRawValue();
+    for (const campo of Object.keys(datos) as (keyof typeof datos)[]) {
+      datos[campo] = datos[campo].trim();
+    }
+
+    this.guardandoBitacora.set(true);
+    try {
+      await firstValueFrom(this.api.agregarMantenimiento(equipo.id, datos));
+      this.formularioMantenimiento.reset({
+        fecha: new Date().toISOString().slice(0, 10),
+        tipo: 'Preventivo',
+        descripcion: '',
+        tecnico: '',
+        resultado: 'Operativo'
+      });
+      await this.cargarBitacora();
+      this.mostrar('Mantenimiento registrado en la bitácora.');
+    } catch (error) {
+      this.mostrar(this.descripcionError(error), true);
+    } finally {
+      this.guardandoBitacora.set(false);
+    }
   }
 
   // protected async eliminar(equipo: Equipo): Promise<void> {

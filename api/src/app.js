@@ -4,7 +4,7 @@ const express = require('express');
 const cors = require('cors');
 
 const db = require('./db');
-const { validarEquipo } = require('./validaciones');
+const { validarEquipo, validarMantenimiento } = require('./validaciones');
 
 const app = express();
 
@@ -33,6 +33,11 @@ app.param('id', (req, res, next, valor) => {
 // Consultar todos los equipos.
 app.get('/api/equipos', async (_req, res) => {
     res.json(await db.listar());
+});
+
+// Consultar el historial de movimientos registrados.
+app.get('/api/auditoria', async (_req, res) => {
+    res.json(await db.listarAuditoria());
 });
 
 // Consultar un equipo.
@@ -81,6 +86,39 @@ app.put('/api/equipos/:id', async (req, res) => {
     }
 
     res.json(await db.obtener(req.equipoId));
+});
+
+// Consultar la bitácora de mantenimiento de un equipo.
+app.get('/api/equipos/:id/mantenimientos', async (req, res) => {
+    const equipo = await db.obtener(req.equipoId);
+    if (!equipo) {
+        return res.status(404).json({
+            errores: ['Equipo no encontrado.']
+        });
+    }
+
+    res.json(await db.listarMantenimientos(req.equipoId));
+});
+
+// Registrar una entrada en la bitácora de mantenimiento.
+app.post('/api/equipos/:id/mantenimientos', async (req, res) => {
+    const equipo = await db.obtener(req.equipoId);
+    if (!equipo) {
+        return res.status(404).json({
+            errores: ['Equipo no encontrado.']
+        });
+    }
+
+    const { valido, errores, datos } = validarMantenimiento(req.body);
+    if (!valido) {
+        return res.status(400).json({ errores });
+    }
+
+    const mantenimiento = await db.agregarMantenimiento(req.equipoId, datos);
+    res
+        .status(201)
+        .location(`/api/equipos/${req.equipoId}/mantenimientos/${mantenimiento.id}`)
+        .json(mantenimiento);
 });
 
 // Eliminar un equipo.

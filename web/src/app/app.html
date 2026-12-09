@@ -1,6 +1,6 @@
 <a class="saltar" href="#contenido">Saltar al contenido</a>
 <p-toast position="bottom-center" [life]="3000"></p-toast>
-<div class="aplicacion">
+<div class="aplicacion" [class.tema-oscuro]="temaOscuro()">
   <aside class="lateral">
     <div class="marca"><span class="isotipo" aria-hidden="true">S</span>
       <div><strong>SIET</strong><small>Inventario tecnológico</small></div>
@@ -16,13 +16,28 @@
       <button type="button" [class.activo]="vista() === 'inventario'"
         [attr.aria-current]="vista() === 'inventario' ? 'page' : null" [disabled]="ocupado()"
         (click)="cambiarVista('inventario')">Consultar inventario</button>
+      <button type="button" [class.activo]="vista() === 'bitacora'"
+        [attr.aria-current]="vista() === 'bitacora' ? 'page' : null" [disabled]="ocupado()"
+        (click)="cambiarVista('bitacora')">Bitácora de mantenimiento</button>
+      <button type="button" [class.activo]="vista() === 'auditoria'"
+        [attr.aria-current]="vista() === 'auditoria' ? 'page' : null" [disabled]="ocupado()"
+        (click)="cambiarVista('auditoria')">Auditoría</button>
     </nav>
     <p class="pie-lateral">Control y organización<br>de equipos tecnológicos</p>
   </aside>
 
   <main id="contenido" tabindex="-1">
     <header class="barra"><span>SIET / {{ vista() === 'inicio' ? 'Panel principal' : vista() === 'inventario' ?
-        'Inventario' : 'Información del equipo' }}</span><span class="version">Aplicación web</span></header>
+        'Inventario' : vista() === 'bitacora' ? 'Bitácora de mantenimiento' : vista() === 'auditoria' ?
+        'Auditoría' : 'Información del equipo' }}</span>
+      <div class="controles-barra">
+        <button type="button" class="boton-tema" [attr.aria-label]="temaOscuro() ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'"
+          [attr.title]="temaOscuro() ? 'Tema claro' : 'Tema oscuro'" (click)="cambiarTema()">
+          {{ temaOscuro() ? '☀ Claro' : '☾ Oscuro' }}
+        </button>
+        <span class="version">Aplicación web</span>
+      </div>
+    </header>
     <div class="contenido">
       <!-- Región permanente para anunciar los resultados sin quitar el foco. -->
       <p class="mensaje" role="status" aria-live="polite" aria-atomic="true" [class.error]="esError()"
@@ -158,6 +173,156 @@
       </section>
       }
 
+      @if (vista() === 'bitacora') {
+      <section aria-labelledby="titulo-bitacora">
+        <div class="cabecera">
+          <div>
+            <p class="sobretitulo">HISTORIAL TÉCNICO</p>
+            <h1 id="titulo-bitacora">Bitácora de mantenimiento</h1>
+            @if (equipoBitacora(); as equipo) {
+            <p class="subtitulo">{{ equipo.codigo }} · {{ equipo.nombre }} · {{ equipo.ubicacion }}</p>
+            } @else {
+            <p class="subtitulo">Selecciona un equipo desde el inventario para consultar su historial.</p>
+            }
+          </div>
+          <button type="button" class="secundario" [disabled]="ocupado()" (click)="cambiarVista('inventario')">
+            Volver al inventario
+          </button>
+        </div>
+
+        @if (equipoBitacora(); as equipo) {
+        <div class="bitacora-layout">
+          <article class="panel">
+            <h2>Registrar mantenimiento</h2>
+            <p class="subtitulo">Documenta el trabajo realizado en el equipo.</p>
+            <form class="formulario-mantenimiento" [formGroup]="formularioMantenimiento"
+              (ngSubmit)="guardarMantenimiento()" novalidate>
+              <fieldset [disabled]="ocupado()">
+                <legend class="solo-lector">Datos del mantenimiento</legend>
+                <div class="rejilla-formulario">
+                  <div class="campo">
+                    <label for="fecha-mantenimiento">Fecha *</label>
+                    <input id="fecha-mantenimiento" type="date" formControlName="fecha" required>
+                  </div>
+                  <div class="campo">
+                    <label for="tipo-mantenimiento">Tipo *</label>
+                    <select id="tipo-mantenimiento" formControlName="tipo" required>
+                      @for (tipo of tiposMantenimiento; track tipo) {
+                      <option [value]="tipo">{{ tipo }}</option>
+                      }
+                    </select>
+                  </div>
+                  <div class="campo ancho">
+                    <label for="descripcion-mantenimiento">Trabajo realizado *</label>
+                    <textarea id="descripcion-mantenimiento" formControlName="descripcion" maxlength="1000" rows="5"
+                      placeholder="Describe las actividades, cambios o revisión realizada"></textarea>
+                  </div>
+                  <div class="campo">
+                    <label for="tecnico-mantenimiento">Técnico responsable *</label>
+                    <input id="tecnico-mantenimiento" formControlName="tecnico" maxlength="100"
+                      placeholder="Nombre del técnico">
+                  </div>
+                  <div class="campo">
+                    <label for="resultado-mantenimiento">Resultado *</label>
+                    <select id="resultado-mantenimiento" formControlName="resultado" required>
+                      @for (resultado of resultadosMantenimiento; track resultado) {
+                      <option [value]="resultado">{{ resultado }}</option>
+                      }
+                    </select>
+                  </div>
+                </div>
+                <div class="acciones-formulario">
+                  <button type="submit" class="primario" [disabled]="guardandoBitacora()">
+                    {{ guardandoBitacora() ? 'Guardando…' : 'Registrar mantenimiento' }}
+                  </button>
+                </div>
+              </fieldset>
+            </form>
+          </article>
+
+          <article class="panel panel-bitacora">
+            <div class="cabecera-bitacora">
+              <h2>Historial</h2>
+              <button type="button" class="secundario" [disabled]="cargandoBitacora()" (click)="cargarBitacora()">
+                Actualizar
+              </button>
+            </div>
+            @if (cargandoBitacora()) {
+            <p class="cargando">Cargando bitácora…</p>
+            } @else if (mantenimientos().length) {
+            <ol class="lista-mantenimientos">
+              @for (item of mantenimientos(); track item.id) {
+              <li>
+                <div class="entrada-cabecera">
+                  <strong>{{ item.fecha }}</strong>
+                  <span class="estado" [class.mantenimiento-resultado]="item.resultado !== 'Operativo'">
+                    {{ item.resultado }}
+                  </span>
+                </div>
+                <p class="tipo-mantenimiento">{{ item.tipo }} · {{ item.tecnico }}</p>
+                <p>{{ item.descripcion }}</p>
+              </li>
+              }
+            </ol>
+            } @else {
+            <p class="vacio-bitacora">Todavía no hay mantenimientos registrados para este equipo.</p>
+            }
+          </article>
+        </div>
+        }
+      </section>
+      }
+
+      @if (vista() === 'auditoria') {
+      <section aria-labelledby="titulo-auditoria">
+        <div class="cabecera">
+          <div>
+            <p class="sobretitulo">CONTROL DE MOVIMIENTOS</p>
+            <h1 id="titulo-auditoria">Auditoría del sistema</h1>
+            <p class="subtitulo">Historial de altas, actualizaciones, eliminaciones y mantenimientos.</p>
+          </div>
+          <button type="button" class="secundario" [disabled]="cargandoAuditoria()" (click)="cargarAuditoria()">
+            Actualizar
+          </button>
+        </div>
+
+        <article class="panel panel-tabla" [attr.aria-busy]="cargandoAuditoria()">
+          @if (cargandoAuditoria()) {
+          <p class="cargando">Cargando auditoría…</p>
+          } @else if (auditoria().length) {
+          <div class="tabla-desplazable" role="region"
+            aria-label="Auditoría: desplaza horizontalmente para ver todas las columnas" tabindex="0">
+            <table>
+              <caption class="solo-lector">Movimientos registrados por el sistema</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Fecha y hora</th>
+                  <th scope="col">Movimiento</th>
+                  <th scope="col">Entidad</th>
+                  <th scope="col">Equipo</th>
+                  <th scope="col">Detalle</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of auditoria(); track item.id) {
+                <tr>
+                  <td><time [attr.datetime]="item.fecha">{{ item.fecha }}</time></td>
+                  <td><span class="estado auditoria-accion">{{ item.accion }}</span></td>
+                  <td>{{ item.entidad }}</td>
+                  <td>{{ item.equipo_id ?? '—' }}</td>
+                  <td><pre class="detalle-auditoria">{{ descripcionAuditoria(item) }}</pre></td>
+                </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          } @else {
+          <p class="vacio-bitacora">Todavía no hay movimientos registrados en la auditoría.</p>
+          }
+        </article>
+      </section>
+      }
+
       @if (vista() === 'inventario') {
       <section aria-labelledby="titulo-inventario">
         <div class="cabecera">
@@ -209,6 +374,15 @@
                       <button type="button" class="editar" [disabled]="ocupado()" (click)="editar(equipo)"
                         [attr.aria-label]="'Editar equipo ' + equipo.codigo">
                         Editar
+                      </button>
+                      <button type="button" class="bitacora" [disabled]="ocupado()" (click)="abrirBitacora(equipo)"
+                        [attr.aria-label]="'Ver bitácora del equipo ' + equipo.codigo">
+                        Bitácora
+                      </button>
+                      <button type="button" class="informe" [disabled]="ocupado() || cargandoInforme()"
+                        (click)="imprimirInforme(equipo)"
+                        [attr.aria-label]="'Imprimir informe del equipo ' + equipo.codigo">
+                        Informe PDF
                       </button>
                       <button type="button" class="eliminar" [disabled]="ocupado()" (click)="eliminar(equipo)"
                         [attr.aria-label]="'Eliminar equipo ' + equipo.codigo">
@@ -295,3 +469,48 @@
     </div>
   </div>
 </dialog>
+
+<section id="informe-equipo" class="informe-imprimir" aria-label="Informe del equipo">
+  @if (equipoInforme(); as equipo) {
+  <header class="cabecera-informe">
+    <div>
+      <p class="marca-informe">SIET · INVENTARIO TECNOLÓGICO</p>
+      <h1>Informe del equipo</h1>
+    </div>
+    <div class="codigo-informe">{{ equipo.codigo }}</div>
+  </header>
+
+  <table class="tabla-informe">
+    <tbody>
+      <tr><th>Nombre</th><td>{{ equipo.nombre }}</td></tr>
+      <tr><th>Categoría</th><td>{{ equipo.categoria }}</td></tr>
+      <tr><th>Estado</th><td>{{ equipo.estado }}</td></tr>
+      <tr><th>Ubicación</th><td>{{ equipo.ubicacion }}</td></tr>
+      <tr><th>Responsable</th><td>{{ equipo.responsable || 'No asignado' }}</td></tr>
+      <tr><th>Observaciones</th><td>{{ equipo.observaciones || 'Sin observaciones' }}</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Bitácora de mantenimiento</h2>
+  @if (mantenimientosInforme().length) {
+  <table class="tabla-informe tabla-historial">
+    <thead>
+      <tr><th>Fecha</th><th>Tipo</th><th>Técnico</th><th>Resultado</th><th>Trabajo realizado</th></tr>
+    </thead>
+    <tbody>
+      @for (item of mantenimientosInforme(); track item.id) {
+      <tr>
+        <td>{{ item.fecha }}</td>
+        <td>{{ item.tipo }}</td>
+        <td>{{ item.tecnico }}</td>
+        <td>{{ item.resultado }}</td>
+        <td>{{ item.descripcion }}</td>
+      </tr>
+      }
+    </tbody>
+  </table>
+  } @else {
+  <p>El equipo no tiene mantenimientos registrados.</p>
+  }
+  }
+</section>

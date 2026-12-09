@@ -53,3 +53,43 @@ CREATE TABLE IF NOT EXISTS equipos (
             OR length(observaciones) <= 1000
         )
 );
+
+CREATE TABLE IF NOT EXISTS auditoria (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    accion TEXT NOT NULL
+        CHECK (accion IN ('CREAR', 'ACTUALIZAR', 'ELIMINAR')),
+    entidad TEXT NOT NULL
+        CHECK (entidad IN ('EQUIPO', 'MANTENIMIENTO')),
+    entidad_id INTEGER,
+    equipo_id INTEGER,
+    detalle TEXT NOT NULL,
+    fecha TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS mantenimientos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    equipo_id INTEGER NOT NULL,
+    fecha TEXT NOT NULL,
+    tipo TEXT NOT NULL
+        CHECK (
+            tipo IN (
+                'Preventivo',
+                'Correctivo',
+                'Diagnóstico',
+                'Actualización'
+            )
+        ),
+    descripcion TEXT NOT NULL
+        CHECK (length(trim(descripcion)) BETWEEN 5 AND 1000),
+    tecnico TEXT NOT NULL
+        CHECK (length(trim(tecnico)) BETWEEN 2 AND 100),
+    resultado TEXT NOT NULL
+        CHECK (
+            resultado IN (
+                'Operativo',
+                'Pendiente',
+                'Fuera de servicio'
+            )
+        ),
+    FOREIGN KEY (equipo_id) REFERENCES equipos(id) ON DELETE CASCADE
+);

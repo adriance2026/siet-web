@@ -320,6 +320,99 @@ describe('API REST de SIET', { concurrency: false }, () => {
         await respuesta.json();
     });
 
+    test('POST y GET registran y consultan la bitácora de mantenimiento', async () => {
+        const equipo = await registrar(equipoValido(15));
+        const ruta = `${url}/${equipo.id}/mantenimientos`;
+
+        const respuesta = await fetch(ruta, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                fecha: '2026-12-08',
+                tipo: 'Preventivo',
+                descripcion: 'Limpieza interna y revisión de componentes.',
+                tecnico: 'Técnico de pruebas',
+                resultado: 'Operativo'
+            })
+        });
+
+        assert.equal(respuesta.status, 201);
+        const registro = await respuesta.json();
+        assert.equal(registro.equipo_id, equipo.id);
+
+        const consulta = await fetch(ruta);
+        assert.equal(consulta.status, 200);
+        const bitacora = await consulta.json();
+        assert.ok(bitacora.some(item => item.id === registro.id));
+    });
+
+    test('GET auditoría registra altas, cambios, eliminaciones y mantenimientos', async () => {
+        const equipo = await registrar(equipoValido(17));
+
+        await enviar(
+            { ...equipoValido(17), estado: 'Mantenimiento' },
+            'PUT',
+            `/${equipo.id}`
+        );
+
+        await fetch(`${url}/${equipo.id}/mantenimientos`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                fecha: '2026-12-08',
+                tipo: 'Correctivo',
+                descripcion: 'Reemplazo y prueba de componentes.',
+                tecnico: 'Técnico auditor',
+                resultado: 'Operativo'
+            })
+        });
+
+        await fetch(`${url}/${equipo.id}`, { method: 'DELETE' });
+
+        const respuesta = await fetch(
+            'http://127.0.0.1:' +
+            url.split(':')[2].split('/')[0] +
+            '/api/auditoria'
+        );
+        assert.equal(respuesta.status, 200);
+        const movimientos = await respuesta.json();
+
+        assert.ok(movimientos.some(item =>
+            item.accion === 'CREAR' && item.entidad === 'EQUIPO'
+        ));
+        assert.ok(movimientos.some(item =>
+            item.accion === 'ACTUALIZAR' && item.entidad === 'EQUIPO'
+        ));
+        assert.ok(movimientos.some(item =>
+            item.accion === 'CREAR' && item.entidad === 'MANTENIMIENTO'
+        ));
+        assert.ok(movimientos.some(item =>
+            item.accion === 'ELIMINAR' && item.entidad === 'EQUIPO'
+        ));
+    });
+
+    test('POST rechaza un mantenimiento inválido', async () => {
+        const equipo = await registrar(equipoValido(16));
+        const respuesta = await fetch(
+            `${url}/${equipo.id}/mantenimientos`,
+            {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    fecha: 'fecha',
+                    tipo: 'Otro',
+                    descripcion: 'x',
+                    tecnico: '',
+                    resultado: 'Otro'
+                })
+            }
+        );
+
+        assert.equal(respuesta.status, 400);
+        const cuerpo = await respuesta.json();
+        assert.ok(cuerpo.errores.length > 0);
+    });
+
     test('DELETE elimina con 204; consultar o eliminar otra vez devuelve 404', async () => {
         const equipo = await registrar(equipoValido(12));
 

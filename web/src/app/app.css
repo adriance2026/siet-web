@@ -142,6 +142,86 @@ main {
     font-size: 12px
 }
 
+.controles-barra {
+    display: flex;
+    align-items: center;
+    gap: 12px
+}
+
+.boton-tema {
+    min-height: 36px;
+    padding: 7px 11px;
+    background: #eef3ff;
+    border: 1px solid #cdd8f2;
+    color: #294caa;
+    font-size: 12px
+}
+
+.tema-oscuro {
+    background: #111827
+}
+
+.tema-oscuro main,
+.tema-oscuro .contenido,
+.tema-oscuro .barra {
+    background: #111827
+}
+
+.tema-oscuro .barra {
+    border-bottom-color: #334155;
+    color: #cbd5e1
+}
+
+.tema-oscuro .panel,
+.tema-oscuro .estadistica,
+.tema-oscuro table,
+.tema-oscuro .herramientas,
+.tema-oscuro .lista-mantenimientos li,
+.tema-oscuro .equipo-seleccionado {
+    background: #1e293b;
+    border-color: #475569;
+    color: #e2e8f0
+}
+
+.tema-oscuro h1,
+.tema-oscuro h2,
+.tema-oscuro strong,
+.tema-oscuro th,
+.tema-oscuro td,
+.tema-oscuro .subtitulo,
+.tema-oscuro .panel p,
+.tema-oscuro .panel li,
+.tema-oscuro .estadistica p,
+.tema-oscuro .estadistica small,
+.tema-oscuro .conteo,
+.tema-oscuro .nota,
+.tema-oscuro input,
+.tema-oscuro select,
+.tema-oscuro textarea {
+    color: #e2e8f0
+}
+
+.tema-oscuro input,
+.tema-oscuro select,
+.tema-oscuro textarea {
+    background: #172033;
+    border-color: #526174
+}
+
+.tema-oscuro thead {
+    background: #243249
+}
+
+.tema-oscuro tbody tr:hover {
+    background: #263449
+}
+
+.tema-oscuro .boton-tema {
+    background: #172033;
+    border-color: #526174;
+    color: #fbbf24
+}
+
 .version {
     font-weight: 650;
     color: #325dc4
@@ -554,6 +634,188 @@ tbody td:nth-child(2) {
     color: #962c21
 }
 
+.bitacora {
+    background: #fff2d8;
+    color: #775000
+}
+
+.bitacora-layout {
+    display: grid;
+    grid-template-columns: minmax(320px, .75fr) minmax(420px, 1.25fr);
+    gap: 18px
+}
+
+.formulario-mantenimiento fieldset,
+.acciones-formulario fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0
+}
+
+.cabecera-bitacora {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px
+}
+
+.cabecera-bitacora h2 {
+    margin: 0
+}
+
+.cabecera-bitacora button {
+    min-height: 38px;
+    padding: 8px 12px
+}
+
+.lista-mantenimientos {
+    list-style: none;
+    margin: 20px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 12px
+}
+
+.lista-mantenimientos li {
+    border: 1px solid #e1e7f0;
+    border-left: 4px solid #315de0;
+    border-radius: 9px;
+    padding: 14px 16px
+}
+
+.lista-mantenimientos li p {
+    margin: 8px 0 0
+}
+
+.entrada-cabecera {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px
+}
+
+.tipo-mantenimiento {
+    color: #52657e;
+    font-size: 12px;
+    font-weight: 700
+}
+
+.mantenimiento-resultado {
+    background: #fff0d7;
+    color: #775000
+}
+
+.vacio-bitacora {
+    text-align: center;
+    color: #54687e;
+    padding: 36px 10px
+}
+
+.auditoria-accion {
+    background: #e8edff;
+    color: #354a94
+}
+
+.detalle-auditoria {
+    max-width: 560px;
+    max-height: 180px;
+    overflow: auto;
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 11px;
+    color: #405268
+}
+
+.informe {
+    background: #e7f6ef;
+    color: #155b3c
+}
+
+.informe-imprimir {
+    display: none
+}
+
+@media print {
+    @page {
+        margin: 18mm
+    }
+
+    body {
+        background: #fff !important
+    }
+
+    .aplicacion,
+    p-toast,
+    dialog,
+    .saltar {
+        display: none !important
+    }
+
+    .informe-imprimir {
+        display: block;
+        color: #111827;
+        font-family: Arial, sans-serif
+    }
+
+    .cabecera-informe {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        border-bottom: 3px solid #315de0;
+        padding-bottom: 12px;
+        margin-bottom: 20px
+    }
+
+    .cabecera-informe h1 {
+        margin: 4px 0 0;
+        color: #172554
+    }
+
+    .marca-informe {
+        margin: 0;
+        color: #315de0;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 1px
+    }
+
+    .codigo-informe {
+        border: 2px solid #315de0;
+        border-radius: 8px;
+        padding: 8px 12px;
+        font-weight: 700
+    }
+
+    .tabla-informe {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 12px 0 24px
+    }
+
+    .tabla-informe th,
+    .tabla-informe td {
+        border: 1px solid #cbd5e1;
+        padding: 8px;
+        text-align: left;
+        vertical-align: top
+    }
+
+    .tabla-informe th {
+        background: #eff4ff;
+        width: 22%
+    }
+
+    .tabla-historial th {
+        width: auto
+    }
+
+    .tabla-historial th,
+    .tabla-historial td {
+        font-size: 10px
+    }
+}
+
 .vacio {
     text-align: center;
     padding: 32px;
@@ -606,7 +868,8 @@ tbody td:nth-child(2) {
     }
 
     .formulario-layout,
-    .paneles {
+    .paneles,
+    .bitacora-layout {
         grid-template-columns: 1fr
     }
 

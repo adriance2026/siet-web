@@ -6,21 +6,34 @@ import {
   Modal,
   Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import {
+  SafeAreaProvider,
+  SafeAreaView,
+} from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { Equipo, ErrorApi, NuevoEquipo, equipoApi } from './src/siet-api';
+import {
+  Auditoria,
+  Equipo,
+  ErrorApi,
+  Mantenimiento,
+  NuevoEquipo,
+  NuevoMantenimiento,
+  equipoApi,
+} from './src/siet-api';
 
-type Vista = 'inicio' | 'registro' | 'inventario';
+type Vista = 'inicio' | 'registro' | 'inventario' | 'bitacora' | 'auditoria';
 type Mensaje = { texto: string; error: boolean } | null;
 
 const CATEGORIAS = ['Computadora', 'Impresora', 'Proyector', 'Router', 'Otro'];
 const ESTADOS = ['Disponible', 'Asignado', 'Mantenimiento'];
+const TIPOS_MANTENIMIENTO = ['Preventivo', 'Correctivo', 'Diagnóstico', 'Actualización'];
+const RESULTADOS_MANTENIMIENTO = ['Operativo', 'Pendiente', 'Fuera de servicio'];
 const VACIO: NuevoEquipo = {
   codigo: '',
   nombre: '',
@@ -30,8 +43,23 @@ const VACIO: NuevoEquipo = {
   responsable: '',
   observaciones: '',
 };
+const mantenimientoVacio = (): NuevoMantenimiento => ({
+  fecha: new Date().toISOString().slice(0, 10),
+  tipo: 'Preventivo',
+  descripcion: '',
+  tecnico: '',
+  resultado: 'Operativo',
+});
 
 export default function App() {
+  return (
+    <SafeAreaProvider>
+      <AppContenido />
+    </SafeAreaProvider>
+  );
+}
+
+function AppContenido() {
   const [vista, setVista] = useState<Vista>('inicio');
   const [equipos, setEquipos] = useState<Equipo[]>([]);
   const [formulario, setFormulario] = useState<NuevoEquipo>(VACIO);
@@ -44,6 +72,14 @@ export default function App() {
   const [filtroEstado, setFiltroEstado] = useState('');
   const [menuVisible, setMenuVisible] = useState(false);
   const [equipoSeleccionado, setEquipoSeleccionado] = useState<Equipo | null>(null);
+  const [equipoBitacora, setEquipoBitacora] = useState<Equipo | null>(null);
+  const [mantenimientos, setMantenimientos] = useState<Mantenimiento[]>([]);
+  const [formularioMantenimiento, setFormularioMantenimiento] =
+    useState<NuevoMantenimiento>(mantenimientoVacio);
+  const [cargandoBitacora, setCargandoBitacora] = useState(false);
+  const [guardandoMantenimiento, setGuardandoMantenimiento] = useState(false);
+  const [auditoria, setAuditoria] = useState<Auditoria[]>([]);
+  const [cargandoAuditoria, setCargandoAuditoria] = useState(false);
 
   const mostrarError = useCallback((error: unknown) => {
     setMensaje({
@@ -95,10 +131,81 @@ export default function App() {
     setVista('inventario');
   };
 
+  const cargarAuditoria = async () => {
+    setCargandoAuditoria(true);
+    try {
+      setAuditoria(await equipoApi.listarAuditoria());
+    } catch (error) {
+      mostrarError(error);
+    } finally {
+      setCargandoAuditoria(false);
+    }
+  };
+
   const navegar = (destino: Vista) => {
     setVista(destino);
     setMenuVisible(false);
     setMensaje(null);
+    if (destino === 'auditoria') void cargarAuditoria();
+    if (destino === 'bitacora') {
+      setEquipoBitacora(null);
+      setMantenimientos([]);
+    }
+  };
+
+  const cargarBitacora = async (equipo: Equipo) => {
+    setCargandoBitacora(true);
+    try {
+      setMantenimientos(await equipoApi.listarMantenimientos(equipo.id));
+    } catch (error) {
+      mostrarError(error);
+    } finally {
+      setCargandoBitacora(false);
+    }
+  };
+
+  const abrirBitacora = (equipo: Equipo) => {
+    setEquipoBitacora(equipo);
+    setFormularioMantenimiento(mantenimientoVacio());
+    setMensaje(null);
+    setVista('bitacora');
+    setMenuVisible(false);
+    void cargarBitacora(equipo);
+  };
+
+  const guardarMantenimiento = async () => {
+    if (!equipoBitacora) return;
+    const datos: NuevoMantenimiento = {
+      fecha: formularioMantenimiento.fecha.trim(),
+      tipo: formularioMantenimiento.tipo.trim(),
+      descripcion: formularioMantenimiento.descripcion.trim(),
+      tecnico: formularioMantenimiento.tecnico.trim(),
+      resultado: formularioMantenimiento.resultado.trim(),
+    };
+    const fechaValida = /^\d{4}-\d{2}-\d{2}$/.test(datos.fecha) &&
+      !Number.isNaN(Date.parse(`${datos.fecha}T00:00:00`));
+    if (!fechaValida || !TIPOS_MANTENIMIENTO.includes(datos.tipo) ||
+      datos.descripcion.length < 5 || datos.descripcion.length > 1000 ||
+      datos.tecnico.length < 2 || datos.tecnico.length > 100 ||
+      !RESULTADOS_MANTENIMIENTO.includes(datos.resultado)) {
+      setMensaje({
+        texto: 'Revisa la fecha, el tipo, la descripción, el técnico y el resultado.',
+        error: true,
+      });
+      return;
+    }
+
+    setGuardandoMantenimiento(true);
+    try {
+      await equipoApi.agregarMantenimiento(equipoBitacora.id, datos);
+      setFormularioMantenimiento(mantenimientoVacio());
+      await cargarBitacora(equipoBitacora);
+      setMensaje({ texto: 'Mantenimiento registrado en la bitácora.', error: false });
+    } catch (error) {
+      mostrarError(error);
+    } finally {
+      setGuardandoMantenimiento(false);
+    }
   };
 
   const iconoCategoria = (categoria: string) => {
@@ -386,7 +493,10 @@ export default function App() {
           <View style={estilos.encabezadoTexto}>
             <Text style={estilos.marca}>SIET</Text>
             <Text style={estilos.tituloEncabezado}>
-              {vista === 'inicio' ? 'Panel principal' : vista === 'registro' ? 'Registro de equipo' : 'Inventario'}
+              {vista === 'inicio' ? 'Panel principal'
+                : vista === 'registro' ? 'Registro de equipo'
+                  : vista === 'inventario' ? 'Inventario'
+                    : vista === 'bitacora' ? 'Bitácora de mantenimiento' : 'Auditoría'}
             </Text>
           </View>
           <View style={estilos.espaciadorEncabezado} />
@@ -454,25 +564,181 @@ export default function App() {
               </Text>
             }
             renderItem={({ item }) => (
-              <Pressable
-                style={({ pressed }) => [estilos.tarjeta, pressed && estilos.tarjetaPresionada]}
-                onPress={() => setEquipoSeleccionado(item)}
-                accessibilityRole="button"
-                accessibilityLabel={`Ver detalles del equipo ${item.codigo}, ${item.nombre}`}
-              >
-                <View style={estilos.cabeceraTarjeta}>
-                  <View style={estilos.iconoEquipo}>
-                    <Text style={estilos.emojiEquipo} accessibilityElementsHidden>{iconoCategoria(item.categoria)}</Text>
+              <View style={estilos.tarjeta}>
+                <Pressable
+                  style={({ pressed }) => [pressed && estilos.tarjetaPresionada]}
+                  onPress={() => setEquipoSeleccionado(item)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Ver detalles del equipo ${item.codigo}, ${item.nombre}`}
+                >
+                  <View style={estilos.cabeceraTarjeta}>
+                    <View style={estilos.iconoEquipo}>
+                      <Text style={estilos.emojiEquipo} accessibilityElementsHidden>{iconoCategoria(item.categoria)}</Text>
+                    </View>
+                    <View style={estilos.datosTarjeta}>
+                      <Text style={estilos.codigo}>{item.codigo}</Text>
+                      <Text style={estilos.nombre}>{item.nombre}</Text>
+                      <Text style={estilos.detalle}>{item.categoria}</Text>
+                    </View>
+                    <Text style={[estilos.estado, estilosEstado(item.estado)]}>{item.estado}</Text>
                   </View>
-                  <View style={estilos.datosTarjeta}>
-                    <Text style={estilos.codigo}>{item.codigo}</Text>
-                    <Text style={estilos.nombre}>{item.nombre}</Text>
-                    <Text style={estilos.detalle}>{item.categoria}</Text>
-                  </View>
-                  <Text style={[estilos.estado, estilosEstado(item.estado)]}>{item.estado}</Text>
+                  <Text style={estilos.ayudaTarjeta}>Pulsa para ver todos los detalles</Text>
+                </Pressable>
+                <View style={estilos.accionesTarjeta}>
+                  <Pressable style={estilos.botonEditar} onPress={() => editar(item)}>
+                    <Text style={estilos.textoEditar}>Editar</Text>
+                  </Pressable>
+                  <Pressable style={estilos.botonBitacora} onPress={() => abrirBitacora(item)}>
+                    <Text style={estilos.textoBitacora}>Bitácora</Text>
+                  </Pressable>
                 </View>
-                <Text style={estilos.ayudaTarjeta}>Pulsa para ver todos los detalles</Text>
-              </Pressable>
+              </View>
+            )}
+          />
+        )}
+
+        {vista === 'bitacora' && (
+          <ScrollView contentContainerStyle={estilos.contenidoScroll} keyboardShouldPersistTaps="handled">
+            <Text style={estilos.titulo}>Bitácora de mantenimiento</Text>
+            {equipoBitacora ? (
+              <>
+                <Text style={estilos.subtitulo}>
+                  {equipoBitacora.codigo} · {equipoBitacora.nombre}
+                </Text>
+                <Pressable style={estilos.botonSecundario} onPress={() => {
+                  setEquipoBitacora(null);
+                  setMantenimientos([]);
+                  setMensaje(null);
+                }}>
+                  <Text style={estilos.textoSecundario}>Elegir otro equipo</Text>
+                </Pressable>
+
+                <View style={estilos.seccionFormulario}>
+                  <Text style={estilos.tituloSeccion}>Registrar mantenimiento</Text>
+                  <CampoEtiqueta etiqueta="Fecha (AAAA-MM-DD) *" />
+                  <TextInput
+                    style={estilos.campo}
+                    value={formularioMantenimiento.fecha}
+                    onChangeText={(fecha) => setFormularioMantenimiento(actual => ({ ...actual, fecha }))}
+                    placeholder="2026-12-08"
+                    autoCapitalize="none"
+                  />
+                  <CampoEtiqueta etiqueta="Tipo *" />
+                  <View style={estilos.opciones}>
+                    {TIPOS_MANTENIMIENTO.map(tipo => (
+                      <BotonOpcion
+                        key={tipo}
+                        texto={tipo}
+                        seleccionado={formularioMantenimiento.tipo === tipo}
+                        onPress={() => setFormularioMantenimiento(actual => ({ ...actual, tipo }))}
+                      />
+                    ))}
+                  </View>
+                  <CampoEtiqueta etiqueta="Trabajo realizado *" />
+                  <TextInput
+                    style={[estilos.campo, estilos.area]}
+                    value={formularioMantenimiento.descripcion}
+                    onChangeText={(descripcion) => setFormularioMantenimiento(actual => ({ ...actual, descripcion }))}
+                    maxLength={1000}
+                    multiline
+                    textAlignVertical="top"
+                    placeholder="Describe las tareas realizadas"
+                  />
+                  <CampoEtiqueta etiqueta="Técnico responsable *" />
+                  <TextInput
+                    style={estilos.campo}
+                    value={formularioMantenimiento.tecnico}
+                    onChangeText={(tecnico) => setFormularioMantenimiento(actual => ({ ...actual, tecnico }))}
+                    maxLength={100}
+                    placeholder="Nombre del técnico"
+                  />
+                  <CampoEtiqueta etiqueta="Resultado *" />
+                  <View style={estilos.opciones}>
+                    {RESULTADOS_MANTENIMIENTO.map(resultado => (
+                      <BotonOpcion
+                        key={resultado}
+                        texto={resultado}
+                        seleccionado={formularioMantenimiento.resultado === resultado}
+                        onPress={() => setFormularioMantenimiento(actual => ({ ...actual, resultado }))}
+                      />
+                    ))}
+                  </View>
+                  <Pressable
+                    style={[estilos.botonPrimario, guardandoMantenimiento && estilos.botonPresionado]}
+                    onPress={() => void guardarMantenimiento()}
+                    disabled={guardandoMantenimiento}
+                  >
+                    <Text style={estilos.textoBoton}>
+                      {guardandoMantenimiento ? 'Guardando…' : 'Guardar mantenimiento'}
+                    </Text>
+                  </Pressable>
+                </View>
+                <Text style={estilos.tituloSeccion}>Historial</Text>
+                {cargandoBitacora ? <Text style={estilos.subtitulo}>Cargando historial…</Text> : null}
+                {!cargandoBitacora && mantenimientos.length === 0
+                  ? <Text style={estilos.vacio}>Todavía no hay mantenimientos registrados.</Text>
+                  : mantenimientos.map(item => (
+                    <View key={item.id} style={estilos.tarjeta}>
+                      <View style={estilos.cabeceraHistorial}>
+                        <Text style={estilos.codigo}>{item.fecha} · {item.tipo}</Text>
+                        <Text style={[estilos.estado, estilosEstado(item.resultado)]}>{item.resultado}</Text>
+                      </View>
+                      <Text style={estilos.detalle}>Técnico: {item.tecnico}</Text>
+                      <Text style={estilos.detalle}>{item.descripcion}</Text>
+                    </View>
+                  ))}
+              </>
+            ) : (
+              <>
+                <Text style={estilos.subtitulo}>Selecciona el equipo para ver o registrar su historial.</Text>
+                {equipos.map(equipo => (
+                  <Pressable
+                    key={equipo.id}
+                    style={estilos.tarjeta}
+                    onPress={() => abrirBitacora(equipo)}
+                  >
+                    <Text style={estilos.codigo}>{equipo.codigo}</Text>
+                    <Text style={estilos.nombre}>{equipo.nombre}</Text>
+                    <Text style={estilos.detalle}>{equipo.categoria} · {equipo.ubicacion}</Text>
+                  </Pressable>
+                ))}
+                {equipos.length === 0 && <Text style={estilos.vacio}>No hay equipos registrados.</Text>}
+              </>
+            )}
+            {mensaje && <MensajeTexto mensaje={mensaje} />}
+          </ScrollView>
+        )}
+
+        {vista === 'auditoria' && (
+          <FlatList
+            data={auditoria}
+            keyExtractor={item => String(item.id)}
+            refreshing={cargandoAuditoria}
+            onRefresh={() => void cargarAuditoria()}
+            contentContainerStyle={estilos.contenidoLista}
+            ListHeaderComponent={
+              <View>
+                <Text style={estilos.titulo}>Auditoría del sistema</Text>
+                <Text style={estilos.subtitulo}>Movimientos de equipos y mantenimientos.</Text>
+                {mensaje && <MensajeTexto mensaje={mensaje} />}
+              </View>
+            }
+            ListEmptyComponent={
+              <Text style={estilos.vacio}>
+                {cargandoAuditoria ? 'Cargando auditoría…' : 'Todavía no hay movimientos registrados.'}
+              </Text>
+            }
+            renderItem={({ item }) => (
+              <View style={estilos.tarjeta}>
+                <View style={estilos.cabeceraHistorial}>
+                  <Text style={estilos.codigo}>{item.accion} · {item.entidad}</Text>
+                  <Text style={estilos.detalle}>Equipo {item.equipo_id ?? '—'}</Text>
+                </View>
+                <Text style={estilos.detalle}>{new Date(item.fecha).toLocaleString()}</Text>
+                <Text style={estilos.detalle}>
+                  {JSON.stringify(item.detalle, null, 2)}
+                </Text>
+              </View>
             )}
           />
         )}
@@ -512,6 +778,8 @@ export default function App() {
             <OpcionMenu icono="⌂" texto="Panel principal" activo={vista === 'inicio'} onPress={() => navegar('inicio')} />
             <OpcionMenu icono="＋" texto="Registrar equipo" activo={vista === 'registro'} onPress={nuevo} />
             <OpcionMenu icono="▦" texto="Consultar inventario" activo={vista === 'inventario'} onPress={() => navegar('inventario')} />
+            <OpcionMenu icono="↻" texto="Bitácora de mantenimiento" activo={vista === 'bitacora'} onPress={() => navegar('bitacora')} />
+            <OpcionMenu icono="◷" texto="Auditoría" activo={vista === 'auditoria'} onPress={() => navegar('auditoria')} />
             <Text style={estilos.pieMenu}>Control y organización de tus equipos</Text>
           </View>
         </View>
@@ -578,6 +846,16 @@ export default function App() {
                     }}
                   >
                     <Text style={estilos.textoEditar}>Editar equipo</Text>
+                  </Pressable>
+                  <Pressable
+                    style={estilos.botonBitacora}
+                    onPress={() => {
+                      const equipo = equipoSeleccionado;
+                      setEquipoSeleccionado(null);
+                      abrirBitacora(equipo);
+                    }}
+                  >
+                    <Text style={estilos.textoBitacora}>Bitácora</Text>
                   </Pressable>
                   <Pressable
                     style={estilos.botonEliminar}
@@ -663,8 +941,9 @@ function MensajeTexto({ mensaje }: { mensaje: Mensaje }) {
 }
 
 function estilosEstado(estado: string) {
-  if (estado === 'Disponible') return { backgroundColor: '#DCFCE7', color: '#166534' };
+  if (estado === 'Disponible' || estado === 'Operativo') return { backgroundColor: '#DCFCE7', color: '#166534' };
   if (estado === 'Asignado') return { backgroundColor: '#EDE9FE', color: '#5B21B6' };
+  if (estado === 'Fuera de servicio') return { backgroundColor: '#FEE2E2', color: '#991B1B' };
   return { backgroundColor: '#FEF3C7', color: '#92400E' };
 }
 
@@ -802,6 +1081,7 @@ const estilos = StyleSheet.create({
     marginBottom: 10,
   },
   tarjetaPresionada: { opacity: 0.78 },
+  accionesTarjeta: { flexDirection: 'row', gap: 8, marginTop: 12 },
   cabeceraTarjeta: { flexDirection: 'row', alignItems: 'center' },
   iconoEquipo: {
     width: 48,
@@ -822,9 +1102,12 @@ const estilos = StyleSheet.create({
   acciones: { flexDirection: 'row', gap: 8, marginTop: 12 },
   botonEditar: { flex: 1, minHeight: 44, borderRadius: 8, backgroundColor: '#DBEAFE', alignItems: 'center', justifyContent: 'center' },
   textoEditar: { color: '#1D4ED8', fontWeight: '800' },
+  botonBitacora: { flex: 1, minHeight: 44, borderRadius: 8, backgroundColor: '#FEF3C7', alignItems: 'center', justifyContent: 'center' },
+  textoBitacora: { color: '#92400E', fontWeight: '800' },
   botonEliminar: { flex: 1, minHeight: 44, borderRadius: 8, backgroundColor: '#FEE2E2', alignItems: 'center', justifyContent: 'center' },
   textoEliminar: { color: '#991B1B', fontWeight: '800' },
   vacio: { color: '#64748B', textAlign: 'center', marginTop: 20, fontStyle: 'italic' },
+  cabeceraHistorial: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 },
 
   fondoMenu: {
     flex: 1,
