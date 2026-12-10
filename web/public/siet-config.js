@@ -1,3 +1,3 @@
 window.SIET_CONFIG = {
-  apiBaseUrl: '',
+  apiBaseUrl: 'https://siet-web-68qp.onrender.com',
 };
