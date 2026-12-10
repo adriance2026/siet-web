@@ -1,26 +1,7 @@
-import Constants from 'expo-constants';
-import { Platform } from 'react-native';
-
+const URL_API_RENDER = 'https://siet-web-68qp.onrender.com/api/equipos';
 const URL_API =
   process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '') ||
-  urlApiDelServidorExpo();
-
-function urlApiDelServidorExpo(): string {
-  const hostUri = Constants.expoConfig?.hostUri;
-  if (hostUri) {
-    try {
-      const host = new URL(`http://${hostUri}`).hostname;
-      if (host && host !== 'localhost' && host !== '127.0.0.1') {
-        return `http://${host}:3000/api/equipos`;
-      }
-    } catch {
-      // Si Expo no proporciona una dirección válida, se usa el host local apropiado.
-    }
-  }
-
-  const hostLocal = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
-  return `http://${hostLocal}:3000/api/equipos`;
-}
+  URL_API_RENDER;
 
 export interface NuevoEquipo {
   codigo: string;

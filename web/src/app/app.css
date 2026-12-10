@@ -761,10 +761,22 @@ tbody td:nth-child(2) {
     .cabecera-informe {
         display: flex;
         justify-content: space-between;
-        align-items: flex-start;
+        align-items: center;
         border-bottom: 3px solid #315de0;
         padding-bottom: 12px;
         margin-bottom: 20px
+    }
+
+    .identidad-informe {
+        display: flex;
+        align-items: center;
+        gap: 12px
+    }
+
+    .logo-informe {
+        width: 48px;
+        height: 48px;
+        flex-shrink: 0
     }
 
     .cabecera-informe h1 {

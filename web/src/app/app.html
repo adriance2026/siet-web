@@ -473,9 +473,12 @@
 <section id="informe-equipo" class="informe-imprimir" aria-label="Informe del equipo">
   @if (equipoInforme(); as equipo) {
   <header class="cabecera-informe">
-    <div>
-      <p class="marca-informe">SIET · INVENTARIO TECNOLÓGICO</p>
-      <h1>Informe del equipo</h1>
+    <div class="identidad-informe">
+      <img class="logo-informe" src="/favicon.svg" alt="Logo SIET">
+      <div>
+        <p class="marca-informe">SIET · INVENTARIO TECNOLÓGICO</p>
+        <h1>Informe del equipo</h1>
+      </div>
     </div>
     <div class="codigo-informe">{{ equipo.codigo }}</div>
   </header>
