@@ -9,9 +9,16 @@ const { validarEquipo, validarMantenimiento } = require('./validaciones');
 const app = express();
 
 const SQLITE_CONSTRAINT_UNIQUE = 2067;
+const corsOrigins = (
+    process.env.CORS_ORIGINS ??
+    'http://localhost:4200,https://siet-web-adrian.onrender.com'
+)
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
 
 app.use(cors({
-    origin: 'http://localhost:4200'
+    origin: corsOrigins
 }));
 
 app.use(express.json());

@@ -3,6 +3,17 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 
+declare global {
+    interface Window {
+        SIET_CONFIG?: {
+            apiBaseUrl?: string;
+        };
+    }
+}
+
+const API_BASE_URL =
+    window.SIET_CONFIG?.apiBaseUrl?.trim().replace(/\/+$/, '') ?? '';
+
 export interface NuevoEquipo {
     codigo: string;
     nombre: string;
@@ -58,7 +69,7 @@ export interface Auditoria {
 export class EquipoApi {
     private readonly http = inject(HttpClient);
 
-    private readonly url = '/api/equipos';
+    private readonly url = `${API_BASE_URL}/api/equipos`;
 
     listar() {
         return this.http.get<Equipo[]>(this.url);
@@ -97,6 +108,6 @@ export class EquipoApi {
     }
 
     listarAuditoria() {
-        return this.http.get<Auditoria[]>('/api/auditoria');
+        return this.http.get<Auditoria[]>(`${API_BASE_URL}/api/auditoria`);
     }
 }

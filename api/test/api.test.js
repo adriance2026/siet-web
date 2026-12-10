@@ -4,6 +4,8 @@
 // Configurar la base temporal ANTES de importar app.js.
 // No modifica el archivo siet.db.
 process.env.DB_ARCHIVO = ':memory:';
+process.env.CORS_ORIGINS =
+    'http://localhost:4200,https://siet-web-adrian.onrender.com';
 
 const {
     describe,
@@ -94,6 +96,17 @@ describe('API REST de SIET', { concurrency: false }, () => {
         assert.ok(Array.isArray(lista));
         assert.ok(
             lista.some((item) => item.id === equipo.id)
+        );
+    });
+
+    test('CORS permite la URL pública configurada para la web', async () => {
+        const respuesta = await fetch(url, {
+            headers: { Origin: 'https://siet-web-adrian.onrender.com' }
+        });
+
+        assert.equal(
+            respuesta.headers.get('access-control-allow-origin'),
+            'https://siet-web-adrian.onrender.com'
         );
     });
 
