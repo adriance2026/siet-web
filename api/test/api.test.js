@@ -131,6 +131,42 @@ describe('API REST de SIET', { concurrency: false }, () => {
         assert.equal(respuesta.status, 401);
     });
 
+    test('informe público por ID no abre las rutas protegidas del inventario', async () => {
+        const equipo = await registrar(equipoValido(42));
+        const rutaBitacora = `${url}/${equipo.id}/mantenimientos`;
+        const respuestaMantenimiento = await fetch(rutaBitacora, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                fecha: '2026-12-08',
+                tipo: 'Preventivo',
+                descripcion: 'Revisión general para informe público.',
+                tecnico: 'Técnico de pruebas',
+                resultado: 'Operativo'
+            })
+        });
+        assert.equal(respuestaMantenimiento.status, 201);
+
+        const rutaInforme = url.replace(
+            '/api/equipos',
+            `/api/public/informes/${equipo.id}`
+        );
+        const respuestaInforme = await fetchSinSesion(rutaInforme);
+        assert.equal(respuestaInforme.status, 200);
+        const informe = await respuestaInforme.json();
+        assert.equal(informe.equipo.id, equipo.id);
+        assert.equal(informe.mantenimientos.length, 1);
+        assert.equal(informe.mantenimientos[0].descripcion, 'Revisión general para informe público.');
+        assert.equal(respuestaInforme.headers.get('cache-control'), 'no-store');
+
+        const respuestaInventario = await fetchSinSesion(`${url}/${equipo.id}`);
+        assert.equal(respuestaInventario.status, 401);
+        const respuestaIdInvalido = await fetchSinSesion(
+            url.replace('/api/equipos', '/api/public/informes/no-valido')
+        );
+        assert.equal(respuestaIdInvalido.status, 400);
+    });
+
     test('login rechaza credenciales inválidas sin crear una sesión', async () => {
         const respuesta = await fetchSinSesion(
             url.replace('/api/equipos', '/api/auth/login'),

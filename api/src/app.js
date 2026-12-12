@@ -193,6 +193,30 @@ app.post('/api/auth/usuarios', autenticar, exigirAdministrador, async (req, res,
     }
 });
 
+app.get('/api/public/informes/:id', async (req, res, next) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+        return res.status(400).json({
+            errores: ['El identificador del equipo no es válido.']
+        });
+    }
+
+    try {
+        const equipo = await db.obtener(id);
+        if (!equipo) {
+            return res.status(404).json({
+                errores: ['Equipo no encontrado.']
+            });
+        }
+
+        const mantenimientos = await db.listarMantenimientos(id);
+        res.set('Cache-Control', 'no-store');
+        res.json({ equipo, mantenimientos });
+    } catch (error) {
+        next(error);
+    }
+});
+
 app.use('/api', autenticar);
 
 // Validar los identificadores recibidos por la URL.

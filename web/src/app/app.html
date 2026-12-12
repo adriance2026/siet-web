@@ -1,8 +1,8 @@
 <a class="saltar" href="#contenido">Saltar al contenido</a>
 <p-toast position="bottom-center" [life]="3000"></p-toast>
-@if (comprobandoSesion()) {
+@if (comprobandoSesion() && vista() !== 'informe') {
 <main class="auth-page" role="status">Comprobando sesión…</main>
-} @else if (!usuario()) {
+} @else if (!usuario() && vista() !== 'informe') {
 <main class="auth-page">
   <section class="auth-card" aria-labelledby="titulo-login">
     <div class="marca"><span class="isotipo" aria-hidden="true">S</span>
@@ -30,7 +30,7 @@
     </form>
   </section>
 </main>
-} @else {
+} @else if (usuario()) {
 <div class="aplicacion" [class.tema-oscuro]="temaOscuro()" [class.oculto]="vista() === 'informe'">
   <aside class="lateral">
     <div class="marca"><span class="isotipo" aria-hidden="true">S</span>
@@ -613,10 +613,13 @@
   </div>
 </dialog>
 
-<section id="informe-equipo" class="informe-imprimir" [class.informe-visible]="vista() === 'informe'"
-  [class.oculto-etiqueta]="modoEtiqueta()" aria-label="Informe del equipo">
+<section [attr.id]="usuario() ? 'informe-equipo' : 'contenido'" tabindex="-1" class="informe-imprimir"
+  [class.informe-visible]="vista() === 'informe'" [class.oculto-etiqueta]="modoEtiqueta()"
+  aria-label="Informe del equipo">
   <div class="acciones-informe">
-    <button type="button" class="secundario" (click)="volverDelInforme()">Volver al inventario</button>
+    <button type="button" class="secundario" (click)="volverDelInforme()">
+      {{ usuario() ? 'Volver al inventario' : 'Salir del informe' }}
+    </button>
     @if (equipoInforme()) {
     <button type="button" class="secundario" (click)="imprimirEtiqueta()">Imprimir etiqueta 2 × 1 pulg.</button>
     <button type="button" class="secundario" (click)="descargarQr()">Descargar QR del informe</button>

@@ -16,7 +16,9 @@ Once the server is running, open your browser and navigate to `http://localhost:
 
 The web app sends requests to the API URL in `public/siet-config.js`. Set the API service's `CORS_ORIGINS` to the public web origin and configure `ADMIN_USERNAME` and a unique `ADMIN_PASSWORD` (12–128 characters) before its first start. The API creates this initial administrator once; sign in with that account and use **Usuarios** to create additional accounts. Public registration is disabled.
 
-Authentication uses an HttpOnly session cookie. Production cookies use `SameSite=None; Secure` so separate web and API origins can share the session; browsers must allow cross-site cookies. If they are blocked, serve the API through the web origin or configure both services on a same-site custom domain. Deploy the API over HTTPS, and configure `TRUST_PROXY_HOPS` only when the deployment's trusted proxy count is known. Shared maintenance-report links also require the recipient to sign in.
+Authentication uses an HttpOnly session cookie. Production cookies use `SameSite=None; Secure` so separate web and API origins can share the session; browsers must allow cross-site cookies. If they are blocked, serve the API through the web origin or configure both services on a same-site custom domain. Deploy the API over HTTPS, and configure `TRUST_PROXY_HOPS` only when the deployment's trusted proxy count is known.
+
+The read-only report viewer is public by equipment ID and does not expose inventory, audit, user, or write endpoints. Anyone who knows or guesses an ID can view that equipment's report and maintenance history, so do not put confidential information in those report fields.
 
 ## Code scaffolding
 

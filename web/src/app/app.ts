@@ -137,6 +137,14 @@ export class App implements OnInit {
     const guardado = localStorage.getItem('siet-tema');
     this.temaOscuro.set(guardado === 'oscuro');
     document.documentElement.dataset['tema'] = this.temaOscuro() ? 'oscuro' : 'claro';
+    const idInforme = new URLSearchParams(window.location.search).get('informe');
+    if (idInforme !== null) {
+      this.vista.set('informe');
+      void this.cargarInformeCompartido(idInforme).finally(() => {
+        this.comprobandoSesion.set(false);
+      });
+      return;
+    }
     void this.restaurarSesion();
   }
 
@@ -414,11 +422,8 @@ export class App implements OnInit {
     this.cargandoInforme.set(true);
     try {
       const id = Number(idTexto);
-      const [equipo, mantenimientos] = await Promise.all([
-        firstValueFrom(this.api.obtener(id)),
-        firstValueFrom(this.api.listarMantenimientos(id))
-      ]);
-      await this.prepararInforme(equipo, mantenimientos);
+      const informe = await firstValueFrom(this.api.informePublico(id));
+      await this.prepararInforme(informe.equipo, informe.mantenimientos);
     } catch (error) {
       this.mostrar(this.descripcionError(error), true);
     } finally {

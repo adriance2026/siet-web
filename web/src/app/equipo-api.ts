@@ -43,6 +43,11 @@ export interface NuevoMantenimiento {
     resultado: string;
 }
 
+export interface InformeEquipo {
+    equipo: Equipo;
+    mantenimientos: Mantenimiento[];
+}
+
 export interface Mantenimiento {
     id: number;
     equipo_id: number;
@@ -117,6 +122,10 @@ export class EquipoApi {
 
     listar() {
         return this.http.get<Equipo[]>(this.url, this.opciones);
+    }
+
+    informePublico(id: number) {
+        return this.http.get<InformeEquipo>(`${API_BASE_URL}/api/public/informes/${id}`);
     }
 
     obtener(id: number) {
