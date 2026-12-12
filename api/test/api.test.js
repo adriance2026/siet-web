@@ -6,6 +6,10 @@
 process.env.DB_ARCHIVO = ':memory:';
 process.env.CORS_ORIGINS =
     'http://localhost:4200,https://siet-web-adrian.onrender.com';
+process.env.TRUST_PROXY_HOPS = '0';
+process.env.ADMIN_USERNAME = 'admin-test';
+process.env.ADMIN_PASSWORD = 'SIET-admin-pruebas-2026!';
+process.env.NODE_ENV = 'test';
 
 const {
     describe,
@@ -15,7 +19,16 @@ const {
 } = require('node:test');
 
 const assert = require('node:assert/strict');
+const { isIP } = require('node:net');
 const app = require('../src/app');
+
+const fetchSinSesion = globalThis.fetch;
+let cookieSesion = '';
+async function fetch(url, opciones = {}) {
+    const headers = new Headers(opciones.headers ?? {});
+    if (cookieSesion) headers.set('Cookie', cookieSesion);
+    return fetchSinSesion(url, { ...opciones, headers });
+}
 
 let servidor;
 let url;
@@ -60,16 +73,30 @@ async function registrar(datos) {
 
 describe('API REST de SIET', { concurrency: false }, () => {
     // Iniciar el servidor en un puerto disponible.
-    before(() => new Promise((resolve, reject) => {
-        servidor = app.listen(0, '127.0.0.1', () => {
-            url =
-                `http://127.0.0.1:${servidor.address().port}/api/equipos`;
-
-            resolve();
+    before(async () => {
+        await new Promise((resolve, reject) => {
+            servidor = app.listen(0, '127.0.0.1', () => {
+                url =
+                    `http://127.0.0.1:${servidor.address().port}/api/equipos`;
+                resolve();
+            });
+            servidor.once('error', reject);
         });
 
-        servidor.once('error', reject);
-    }));
+        const respuesta = await fetchSinSesion(
+            url.replace('/api/equipos', '/api/auth/login'),
+            {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    username: process.env.ADMIN_USERNAME,
+                    password: process.env.ADMIN_PASSWORD
+                })
+            }
+        );
+        assert.equal(respuesta.status, 200);
+        cookieSesion = respuesta.headers.get('set-cookie').split(';', 1)[0];
+    });
 
     // Cerrar el servidor al terminar.
     after(() => new Promise((resolve, reject) => {
@@ -99,6 +126,52 @@ describe('API REST de SIET', { concurrency: false }, () => {
         );
     });
 
+    test('API requiere una sesión para consultar el inventario', async () => {
+        const respuesta = await fetchSinSesion(url);
+        assert.equal(respuesta.status, 401);
+    });
+
+    test('login rechaza credenciales inválidas sin crear una sesión', async () => {
+        const respuesta = await fetchSinSesion(
+            url.replace('/api/equipos', '/api/auth/login'),
+            {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    username: 'admin-test',
+                    password: 'contraseña-incorrecta'
+                })
+            }
+        );
+
+        assert.equal(respuesta.status, 401);
+        assert.equal(respuesta.headers.get('set-cookie'), null);
+    });
+
+    test('login usa una cookie compatible con API y web en producción', async () => {
+        process.env.NODE_ENV = 'production';
+        try {
+            const respuesta = await fetchSinSesion(
+                url.replace('/api/equipos', '/api/auth/login'),
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        username: 'admin-test',
+                        password: process.env.ADMIN_PASSWORD
+                    })
+                }
+            );
+            const cookie = respuesta.headers.get('set-cookie');
+            assert.equal(respuesta.status, 200);
+            assert.match(cookie, /HttpOnly/i);
+            assert.match(cookie, /SameSite=None/i);
+            assert.match(cookie, /Secure/i);
+        } finally {
+            process.env.NODE_ENV = 'test';
+        }
+    });
+
     test('CORS permite la URL pública configurada para la web', async () => {
         const respuesta = await fetch(url, {
             headers: { Origin: 'https://siet-web-adrian.onrender.com' }
@@ -108,6 +181,86 @@ describe('API REST de SIET', { concurrency: false }, () => {
             respuesta.headers.get('access-control-allow-origin'),
             'https://siet-web-adrian.onrender.com'
         );
+        assert.equal(
+            respuesta.headers.get('access-control-allow-credentials'),
+            'true'
+        );
+    });
+
+    test('administrador crea usuarios y el usuario normal no administra cuentas', async () => {
+        const respuestaCreacion = await fetch(
+            url.replace('/api/equipos', '/api/auth/usuarios'),
+            {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    username: 'tecnico-1',
+                    nombre: 'Técnico de prueba',
+                    password: 'clave-tecnico-12345'
+                })
+            }
+        );
+        assert.equal(respuestaCreacion.status, 201);
+        const creado = await respuestaCreacion.json();
+        assert.equal(creado.rol, 'USUARIO');
+
+        const respuestaLista = await fetch(
+            url.replace('/api/equipos', '/api/auth/usuarios')
+        );
+        assert.equal(respuestaLista.status, 200);
+        const usuarios = await respuestaLista.json();
+        assert.ok(usuarios.some(usuario => usuario.username === 'tecnico-1'));
+        assert.ok(usuarios.every(usuario => !('password_hash' in usuario)));
+
+        const respuestaLogin = await fetchSinSesion(
+            url.replace('/api/equipos', '/api/auth/login'),
+            {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    username: 'tecnico-1',
+                    password: 'clave-tecnico-12345'
+                })
+            }
+        );
+        assert.equal(respuestaLogin.status, 200);
+        const cookieUsuario = respuestaLogin.headers.get('set-cookie').split(';', 1)[0];
+
+        const altaUsuario = await fetchSinSesion(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Cookie: cookieUsuario
+            },
+            body: JSON.stringify(equipoValido(41))
+        });
+        assert.equal(altaUsuario.status, 201);
+        const equipoUsuario = await altaUsuario.json();
+        const respuestaAuditoria = await fetch(
+            url.replace('/api/equipos', '/api/auditoria')
+        );
+        const auditoria = await respuestaAuditoria.json();
+        assert.equal(auditoria.find(item =>
+            item.entidad_id === equipoUsuario.id
+        ).usuario, 'tecnico-1');
+
+        const respuestaAdmin = await fetchSinSesion(
+            url.replace('/api/equipos', '/api/auth/usuarios'),
+            { headers: { Cookie: cookieUsuario } }
+        );
+        assert.equal(respuestaAdmin.status, 403);
+
+        const respuestaCerrar = await fetchSinSesion(
+            url.replace('/api/equipos', '/api/auth/logout'),
+            { method: 'POST', headers: { Cookie: cookieUsuario } }
+        );
+        assert.equal(respuestaCerrar.status, 204);
+
+        const respuestaSesion = await fetchSinSesion(
+            url.replace('/api/equipos', '/api/auth/me'),
+            { headers: { Cookie: cookieUsuario } }
+        );
+        assert.equal(respuestaSesion.status, 401);
     });
 
     test('POST registra un equipo válido y responde 201', async () => {
@@ -402,6 +555,38 @@ describe('API REST de SIET', { concurrency: false }, () => {
         assert.ok(movimientos.some(item =>
             item.accion === 'ELIMINAR' && item.entidad === 'EQUIPO'
         ));
+        assert.ok(movimientos.every(item =>
+            typeof item.ip === 'string' && isIP(item.ip) > 0
+        ));
+    });
+
+    test('auditoría no confía en una IP reenviada por un cliente directo', async () => {
+        const respuesta = await fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Forwarded-For': '203.0.113.17'
+            },
+            body: JSON.stringify(equipoValido(18))
+        });
+        assert.equal(respuesta.status, 201);
+        const equipo = await respuesta.json();
+
+        const respuestaAuditoria = await fetch(
+            'http://127.0.0.1:' +
+            url.split(':')[2].split('/')[0] +
+            '/api/auditoria'
+        );
+        const movimientos = await respuestaAuditoria.json();
+        const registro = movimientos.find(item =>
+            item.accion === 'CREAR' &&
+            item.entidad === 'EQUIPO' &&
+            item.entidad_id === equipo.id
+        );
+
+        assert.ok(registro);
+        assert.ok(isIP(registro.ip) > 0);
+        assert.notEqual(registro.ip, '203.0.113.17');
     });
 
     test('POST rechaza un mantenimiento inválido', async () => {

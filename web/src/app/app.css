@@ -618,10 +618,16 @@ tbody td:nth-child(2) {
 }
 
 .editar,
+.bitacora,
+.informe,
 .eliminar {
     min-height: 34px;
-    padding: 6px 10px;
-    font-size: 11px
+    min-width: 36px;
+    padding: 6px;
+    font-size: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center
 }
 
 .editar {
@@ -683,6 +689,10 @@ tbody td:nth-child(2) {
     padding: 14px 16px
 }
 
+.lista-mantenimientos li.detalle-abierto {
+    border-left-color: #168052
+}
+
 .lista-mantenimientos li p {
     margin: 8px 0 0
 }
@@ -732,7 +742,7 @@ tbody td:nth-child(2) {
     color: #155b3c
 }
 
-.informe-imprimir {
+.oculto {
     display: none
 }
 
@@ -754,8 +764,15 @@ tbody td:nth-child(2) {
 
     .informe-imprimir {
         display: block;
+        max-width: none;
+        margin: 0;
+        padding: 0;
         color: #111827;
         font-family: Arial, sans-serif
+    }
+
+    .acciones-informe {
+        display: none
     }
 
     .cabecera-informe {

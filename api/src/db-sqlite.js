@@ -51,6 +51,23 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS mantenimientos_equipo_fecha
     ON mantenimientos(equipo_id, fecha DESC, id DESC);
+  CREATE TABLE IF NOT EXISTS usuarios (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    nombre TEXT NOT NULL,
+    rol TEXT NOT NULL CHECK (rol IN ('ADMIN', 'USUARIO')),
+    password_hash TEXT NOT NULL,
+    activo INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0, 1)),
+    fecha_creacion TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS sesiones (
+    token_hash TEXT PRIMARY KEY,
+    usuario_id INTEGER NOT NULL,
+    expira_en TEXT NOT NULL,
+    FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS sesiones_expiracion
+    ON sesiones(expira_en);
   CREATE TABLE IF NOT EXISTS auditoria (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     accion TEXT NOT NULL
@@ -59,27 +76,99 @@ db.exec(`
       CHECK (entidad IN ('EQUIPO', 'MANTENIMIENTO')),
     entidad_id INTEGER,
     equipo_id INTEGER,
+    usuario_id INTEGER,
     detalle TEXT NOT NULL,
-    fecha TEXT NOT NULL
+    fecha TEXT NOT NULL,
+    ip TEXT
   );
   CREATE INDEX IF NOT EXISTS auditoria_fecha
     ON auditoria(fecha DESC, id DESC);
 `);
 
-const registrarAuditoria = (accion, entidad, entidadId, equipoId, detalle) =>
+if (!db.prepare('PRAGMA table_info(auditoria)').all().some(columna => columna.name === 'ip')) {
+    db.exec('ALTER TABLE auditoria ADD COLUMN ip TEXT');
+}
+if (!db.prepare('PRAGMA table_info(auditoria)').all().some(columna => columna.name === 'usuario_id')) {
+    db.exec('ALTER TABLE auditoria ADD COLUMN usuario_id INTEGER');
+}
+
+const registrarAuditoria = (accion, entidad, entidadId, equipoId, detalle, ip, usuarioId) =>
     db.prepare(`
         INSERT INTO auditoria (
-          accion, entidad, entidad_id, equipo_id, detalle, fecha
+          accion, entidad, entidad_id, equipo_id, usuario_id, detalle, fecha, ip
         )
-        VALUES (?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
         accion,
         entidad,
         entidadId ?? null,
         equipoId ?? null,
+        usuarioId ?? null,
         JSON.stringify(detalle),
-        new Date().toISOString()
+        new Date().toISOString(),
+        ip ?? null
     );
+
+const inicializarAdministrador = async (username, passwordHash) => {
+    const administrador = db.prepare(`
+        SELECT id FROM usuarios WHERE rol = 'ADMIN' LIMIT 1
+    `).get();
+    if (administrador) return;
+    if (!username || !passwordHash) {
+        throw new Error('Configura ADMIN_USERNAME y ADMIN_PASSWORD para crear el administrador inicial.');
+    }
+    db.prepare(`
+        INSERT INTO usuarios (username, nombre, rol, password_hash, fecha_creacion)
+        VALUES (?, 'Administrador', 'ADMIN', ?, ?)
+    `).run(username, passwordHash, new Date().toISOString());
+};
+
+const buscarUsuarioPorNombre = async (username) => db.prepare(`
+    SELECT id, username, nombre, rol, password_hash
+    FROM usuarios
+    WHERE username = ? AND activo = 1
+`).get(username) ?? null;
+
+const crearUsuario = async ({ username, nombre, passwordHash }) => {
+    try {
+        const resultado = db.prepare(`
+            INSERT INTO usuarios (username, nombre, rol, password_hash, fecha_creacion)
+            VALUES (?, ?, 'USUARIO', ?, ?)
+        `).run(username, nombre, passwordHash, new Date().toISOString());
+        return Number(resultado.lastInsertRowid);
+    } catch (error) {
+        if (error.errcode === 2067) error.usuarioDuplicado = true;
+        throw error;
+    }
+};
+
+const listarUsuarios = async () => db.prepare(`
+    SELECT id, username, nombre, rol, activo, fecha_creacion
+    FROM usuarios
+    ORDER BY nombre COLLATE NOCASE, id
+`).all().map(usuario => ({
+    ...usuario,
+    activo: Boolean(usuario.activo)
+}));
+
+const crearSesion = async (usuarioId, tokenHash, expiraEn) => {
+    db.prepare('DELETE FROM sesiones WHERE expira_en <= ?').run(new Date().toISOString());
+    db.prepare(`
+        INSERT INTO sesiones (token_hash, usuario_id, expira_en)
+        VALUES (?, ?, ?)
+    `).run(tokenHash, usuarioId, expiraEn);
+};
+
+const obtenerUsuarioDeSesion = async (tokenHash) => db.prepare(`
+    SELECT usuarios.id, usuarios.username, usuarios.nombre, usuarios.rol
+    FROM sesiones
+    JOIN usuarios ON usuarios.id = sesiones.usuario_id
+    WHERE sesiones.token_hash = ? AND sesiones.expira_en > ? AND usuarios.activo = 1
+`).get(tokenHash, new Date().toISOString()) ?? null;
+
+const eliminarSesion = async (tokenHash) => {
+    db.prepare('DELETE FROM sesiones WHERE token_hash = ?').run(tokenHash);
+};
 
 const listar = async () => db.prepare(`
     SELECT
@@ -117,7 +206,7 @@ const agregar = async ({
     ubicacion,
     responsable,
     observaciones
-}) => {
+}, ip, usuarioId) => {
     try {
         const resultado = db.prepare(`
             INSERT INTO equipos (
@@ -148,7 +237,7 @@ const agregar = async ({
             ubicacion,
             responsable: responsable || null,
             observaciones: observaciones || null
-        });
+        }, ip, usuarioId);
         return id;
     } catch (error) {
         if (error.errcode === 2067) {
@@ -167,7 +256,7 @@ const actualizar = async (id, {
     ubicacion,
     responsable,
     observaciones
-}) => {
+}, ip, usuarioId) => {
     try {
         const anterior = db.prepare(`
             SELECT id, codigo, nombre, categoria, estado, ubicacion, responsable, observaciones
@@ -209,7 +298,7 @@ const actualizar = async (id, {
                     responsable: responsable || null,
                     observaciones: observaciones || null
                 }
-            });
+            }, ip, usuarioId);
         }
         return cambios;
     } catch (error) {
@@ -221,7 +310,7 @@ const actualizar = async (id, {
     }
 };
 
-const eliminar = async (id) => {
+const eliminar = async (id, ip, usuarioId) => {
     const anterior = db.prepare(`
         SELECT id, codigo, nombre, categoria, estado, ubicacion, responsable, observaciones
         FROM equipos
@@ -231,7 +320,7 @@ const eliminar = async (id) => {
     if (cambios !== 0) {
         registrarAuditoria('ELIMINAR', 'EQUIPO', id, id, {
             equipo_eliminado: anterior
-        });
+        }, ip, usuarioId);
     }
     return cambios;
 };
@@ -243,7 +332,7 @@ const listarMantenimientos = async (equipoId) => db.prepare(`
     ORDER BY fecha DESC, id DESC
 `).all(equipoId);
 
-const agregarMantenimiento = async (equipoId, datos) => {
+const agregarMantenimiento = async (equipoId, datos, ip, usuarioId) => {
     const resultado = db.prepare(`
         INSERT INTO mantenimientos (
           equipo_id, fecha, tipo, descripcion, tecnico, resultado
@@ -269,15 +358,19 @@ const agregarMantenimiento = async (equipoId, datos) => {
         'MANTENIMIENTO',
         mantenimiento.id,
         equipoId,
-        mantenimiento
+        mantenimiento,
+        ip,
+        usuarioId
     );
     return mantenimiento;
 };
 
 const listarAuditoria = async () => db.prepare(`
-    SELECT id, accion, entidad, entidad_id, equipo_id, detalle, fecha
+    SELECT auditoria.id, accion, entidad, entidad_id, equipo_id, usuario_id,
+           usuarios.username AS usuario, detalle, fecha, ip
     FROM auditoria
-    ORDER BY fecha DESC, id DESC
+    LEFT JOIN usuarios ON usuarios.id = auditoria.usuario_id
+    ORDER BY auditoria.fecha DESC, auditoria.id DESC
 `).all().map(registro => ({
     ...registro,
     detalle: JSON.parse(registro.detalle)
@@ -291,5 +384,12 @@ module.exports = {
     eliminar,
     listarMantenimientos,
     agregarMantenimiento,
-    listarAuditoria
+    listarAuditoria,
+    inicializarAdministrador,
+    buscarUsuarioPorNombre,
+    crearUsuario,
+    listarUsuarios,
+    crearSesion,
+    obtenerUsuarioDeSesion,
+    eliminarSesion
 };

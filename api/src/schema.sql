@@ -54,6 +54,23 @@ CREATE TABLE IF NOT EXISTS equipos (
         )
 );
 
+CREATE TABLE IF NOT EXISTS usuarios (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    nombre TEXT NOT NULL,
+    rol TEXT NOT NULL CHECK (rol IN ('ADMIN', 'USUARIO')),
+    password_hash TEXT NOT NULL,
+    activo INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0, 1)),
+    fecha_creacion TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sesiones (
+    token_hash TEXT PRIMARY KEY,
+    usuario_id INTEGER NOT NULL,
+    expira_en TEXT NOT NULL,
+    FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS auditoria (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     accion TEXT NOT NULL
@@ -62,8 +79,10 @@ CREATE TABLE IF NOT EXISTS auditoria (
         CHECK (entidad IN ('EQUIPO', 'MANTENIMIENTO')),
     entidad_id INTEGER,
     equipo_id INTEGER,
+    usuario_id INTEGER,
     detalle TEXT NOT NULL,
-    fecha TEXT NOT NULL
+    fecha TEXT NOT NULL,
+    ip TEXT
 );
 
 CREATE TABLE IF NOT EXISTS mantenimientos (

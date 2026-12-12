@@ -1,6 +1,37 @@
 <a class="saltar" href="#contenido">Saltar al contenido</a>
 <p-toast position="bottom-center" [life]="3000"></p-toast>
-<div class="aplicacion" [class.tema-oscuro]="temaOscuro()">
+@if (comprobandoSesion()) {
+<main class="auth-page" role="status">Comprobando sesión…</main>
+} @else if (!usuario()) {
+<main class="auth-page">
+  <section class="auth-card" aria-labelledby="titulo-login">
+    <div class="marca"><span class="isotipo" aria-hidden="true">S</span>
+      <div><strong>SIET</strong><small>Inventario tecnológico</small></div>
+    </div>
+    <h1 id="titulo-login">Iniciar sesión</h1>
+    <p class="subtitulo">Ingresa con la cuenta que te proporcionó el administrador.</p>
+    @if (errorAutenticacion()) {
+    <p class="error-auth" role="alert">{{ errorAutenticacion() }}</p>
+    }
+    <form [formGroup]="formularioLogin" (ngSubmit)="ingresar()" novalidate>
+      <div class="campo">
+        <label for="login-usuario">Usuario</label>
+        <input id="login-usuario" formControlName="username" autocomplete="username" required
+          [attr.aria-invalid]="formularioLogin.controls.username.invalid && formularioLogin.controls.username.touched">
+      </div>
+      <div class="campo">
+        <label for="login-contrasena">Contraseña</label>
+        <input id="login-contrasena" type="password" formControlName="password" autocomplete="current-password"
+          required [attr.aria-invalid]="formularioLogin.controls.password.invalid && formularioLogin.controls.password.touched">
+      </div>
+      <button type="submit" class="primario" [disabled]="iniciandoSesion()">
+        {{ iniciandoSesion() ? 'Ingresando…' : 'Iniciar sesión' }}
+      </button>
+    </form>
+  </section>
+</main>
+} @else {
+<div class="aplicacion" [class.tema-oscuro]="temaOscuro()" [class.oculto]="vista() === 'informe'">
   <aside class="lateral">
     <div class="marca"><span class="isotipo" aria-hidden="true">S</span>
       <div><strong>SIET</strong><small>Inventario tecnológico</small></div>
@@ -22,6 +53,11 @@
       <button type="button" [class.activo]="vista() === 'auditoria'"
         [attr.aria-current]="vista() === 'auditoria' ? 'page' : null" [disabled]="ocupado()"
         (click)="cambiarVista('auditoria')">Auditoría</button>
+      @if (usuario()?.rol === 'ADMIN') {
+      <button type="button" [class.activo]="vista() === 'usuarios'"
+        [attr.aria-current]="vista() === 'usuarios' ? 'page' : null" [disabled]="ocupado()"
+        (click)="cambiarVista('usuarios')">Usuarios</button>
+      }
     </nav>
     <p class="pie-lateral">Control y organización<br>de equipos tecnológicos</p>
   </aside>
@@ -29,12 +65,14 @@
   <main id="contenido" tabindex="-1">
     <header class="barra"><span>SIET / {{ vista() === 'inicio' ? 'Panel principal' : vista() === 'inventario' ?
         'Inventario' : vista() === 'bitacora' ? 'Bitácora de mantenimiento' : vista() === 'auditoria' ?
-        'Auditoría' : 'Información del equipo' }}</span>
+        'Auditoría' : vista() === 'usuarios' ? 'Gestión de usuarios' : 'Información del equipo' }}</span>
       <div class="controles-barra">
+        <span class="usuario-actual">{{ usuario()?.nombre }}</span>
         <button type="button" class="boton-tema" [attr.aria-label]="temaOscuro() ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'"
           [attr.title]="temaOscuro() ? 'Tema claro' : 'Tema oscuro'" (click)="cambiarTema()">
           {{ temaOscuro() ? '☀ Claro' : '☾ Oscuro' }}
         </button>
+        <button type="button" class="boton-salir" (click)="salir()">Cerrar sesión</button>
         <span class="version">Aplicación web</span>
       </div>
     </header>
@@ -242,7 +280,7 @@
 
           <article class="panel panel-bitacora">
             <div class="cabecera-bitacora">
-              <h2>Historial</h2>
+              <h2>Movimientos realizados</h2>
               <button type="button" class="secundario" [disabled]="cargandoBitacora()" (click)="cargarBitacora()">
                 Actualizar
               </button>
@@ -252,15 +290,26 @@
             } @else if (mantenimientos().length) {
             <ol class="lista-mantenimientos">
               @for (item of mantenimientos(); track item.id) {
-              <li>
-                <div class="entrada-cabecera">
-                  <strong>{{ item.fecha }}</strong>
-                  <span class="estado" [class.mantenimiento-resultado]="item.resultado !== 'Operativo'">
-                    {{ item.resultado }}
+              <li [class.detalle-abierto]="mantenimientoExpandido() === item.id">
+                <button type="button" class="mantenimiento-toggle"
+                  [attr.aria-expanded]="mantenimientoExpandido() === item.id"
+                  [attr.aria-controls]="'detalle-mantenimiento-' + item.id"
+                  (click)="alternarDetalleMantenimiento(item.id)">
+                  <span>
+                    <strong>{{ item.fecha }}</strong>
+                    <span class="tipo-mantenimiento">{{ item.tipo }}</span>
                   </span>
+                  <span class="estado" [class.mantenimiento-resultado]="item.resultado !== 'Operativo'">
+                    {{ mantenimientoExpandido() === item.id ? 'Ocultar información' : 'Ver información' }}
+                  </span>
+                </button>
+                @if (mantenimientoExpandido() === item.id) {
+                <div class="detalle-mantenimiento" [id]="'detalle-mantenimiento-' + item.id">
+                  <p><strong>Técnico:</strong> {{ item.tecnico }}</p>
+                  <p><strong>Resultado:</strong> {{ item.resultado }}</p>
+                  <p><strong>Descripción:</strong> {{ item.descripcion }}</p>
                 </div>
-                <p class="tipo-mantenimiento">{{ item.tipo }} · {{ item.tecnico }}</p>
-                <p>{{ item.descripcion }}</p>
+                }
               </li>
               }
             </ol>
@@ -297,6 +346,8 @@
               <thead>
                 <tr>
                   <th scope="col">Fecha y hora</th>
+                  <th scope="col">IP de origen</th>
+                  <th scope="col">Usuario</th>
                   <th scope="col">Movimiento</th>
                   <th scope="col">Entidad</th>
                   <th scope="col">Equipo</th>
@@ -307,6 +358,8 @@
                 @for (item of auditoria(); track item.id) {
                 <tr>
                   <td><time [attr.datetime]="item.fecha">{{ item.fecha }}</time></td>
+                  <td>{{ item.ip || 'No disponible' }}</td>
+                  <td>{{ item.usuario || 'No disponible' }}</td>
                   <td><span class="estado auditoria-accion">{{ item.accion }}</span></td>
                   <td>{{ item.entidad }}</td>
                   <td>{{ item.equipo_id ?? '—' }}</td>
@@ -320,6 +373,92 @@
           <p class="vacio-bitacora">Todavía no hay movimientos registrados en la auditoría.</p>
           }
         </article>
+      </section>
+      }
+
+      @if (vista() === 'usuarios') {
+      <section aria-labelledby="titulo-usuarios">
+        <div class="cabecera">
+          <div>
+            <p class="sobretitulo">ADMINISTRACIÓN</p>
+            <h1 id="titulo-usuarios">Gestión de usuarios</h1>
+            <p class="subtitulo">Crea cuentas para las personas autorizadas a usar SIET.</p>
+          </div>
+          <button type="button" class="secundario" [disabled]="ocupado()" (click)="cambiarVista('inicio')">
+            Volver al panel
+          </button>
+        </div>
+
+        <div class="usuarios-layout">
+          <article class="panel">
+            <h2>Crear usuario</h2>
+            <p class="subtitulo">La contraseña debe tener entre 12 y 128 caracteres.</p>
+            <form [formGroup]="formularioUsuario" (ngSubmit)="crearUsuario()" novalidate>
+              <fieldset [disabled]="guardandoUsuario()">
+                <div class="campo">
+                  <label for="nuevo-usuario">Usuario</label>
+                  <input id="nuevo-usuario" formControlName="username" autocomplete="off" required
+                    [attr.aria-invalid]="formularioUsuario.controls.username.invalid && formularioUsuario.controls.username.touched">
+                  @if (formularioUsuario.controls.username.invalid && formularioUsuario.controls.username.touched) {
+                  <small class="error-campo">Usa de 3 a 50 letras, números, puntos, guiones o guiones bajos.</small>
+                  }
+                </div>
+                <div class="campo">
+                  <label for="nuevo-nombre">Nombre</label>
+                  <input id="nuevo-nombre" formControlName="nombre" autocomplete="name" required
+                    [attr.aria-invalid]="formularioUsuario.controls.nombre.invalid && formularioUsuario.controls.nombre.touched">
+                  @if (formularioUsuario.controls.nombre.invalid && formularioUsuario.controls.nombre.touched) {
+                  <small class="error-campo">Ingresa entre 2 y 100 caracteres.</small>
+                  }
+                </div>
+                <div class="campo">
+                  <label for="nueva-contrasena">Contraseña inicial</label>
+                  <input id="nueva-contrasena" type="password" formControlName="password"
+                    autocomplete="new-password" minlength="12" maxlength="128" required
+                    [attr.aria-invalid]="formularioUsuario.controls.password.invalid && formularioUsuario.controls.password.touched">
+                  @if (formularioUsuario.controls.password.invalid && formularioUsuario.controls.password.touched) {
+                  <small class="error-campo">Ingresa entre 12 y 128 caracteres.</small>
+                  }
+                </div>
+                <button type="submit" class="primario" [disabled]="guardandoUsuario()">
+                  {{ guardandoUsuario() ? 'Creando…' : 'Crear usuario' }}
+                </button>
+              </fieldset>
+            </form>
+          </article>
+
+          <article class="panel panel-tabla" [attr.aria-busy]="cargandoUsuarios()">
+            <div class="cabecera-bitacora">
+              <h2>Usuarios registrados</h2>
+              <button type="button" class="secundario" [disabled]="cargandoUsuarios()" (click)="cargarUsuarios()">
+                Actualizar
+              </button>
+            </div>
+            @if (cargandoUsuarios()) {
+            <p class="cargando">Cargando usuarios…</p>
+            } @else if (usuarios().length) {
+            <div class="tabla-desplazable" role="region" aria-label="Usuarios registrados" tabindex="0">
+              <table>
+                <thead>
+                  <tr><th scope="col">Nombre</th><th scope="col">Usuario</th><th scope="col">Rol</th><th scope="col">Creado</th></tr>
+                </thead>
+                <tbody>
+                  @for (cuenta of usuarios(); track cuenta.id) {
+                  <tr>
+                    <td>{{ cuenta.nombre }}</td>
+                    <td>{{ cuenta.username }}</td>
+                    <td>{{ cuenta.rol }}</td>
+                    <td>{{ cuenta.fecha_creacion }}</td>
+                  </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            } @else {
+            <p class="vacio">No hay usuarios registrados.</p>
+            }
+          </article>
+        </div>
       </section>
       }
 
@@ -372,21 +511,24 @@
                   <td>
                     <div class="acciones-fila">
                       <button type="button" class="editar" [disabled]="ocupado()" (click)="editar(equipo)"
-                        [attr.aria-label]="'Editar equipo ' + equipo.codigo">
-                        Editar
+                        [attr.aria-label]="'Editar equipo ' + equipo.codigo" [attr.title]="'Editar ' + equipo.codigo">
+                        <i class="pi pi-pencil" aria-hidden="true"></i>
                       </button>
                       <button type="button" class="bitacora" [disabled]="ocupado()" (click)="abrirBitacora(equipo)"
-                        [attr.aria-label]="'Ver bitácora del equipo ' + equipo.codigo">
-                        Bitácora
+                        [attr.aria-label]="'Ver bitácora del equipo ' + equipo.codigo"
+                        [attr.title]="'Bitácora de ' + equipo.codigo">
+                        <i class="pi pi-book" aria-hidden="true"></i>
                       </button>
                       <button type="button" class="informe" [disabled]="ocupado() || cargandoInforme()"
-                        (click)="imprimirInforme(equipo)"
-                        [attr.aria-label]="'Imprimir informe del equipo ' + equipo.codigo">
-                        Informe PDF
+                        (click)="abrirInforme(equipo)"
+                        [attr.aria-label]="'Abrir informe del equipo ' + equipo.codigo"
+                        [attr.title]="'Informe PDF de ' + equipo.codigo">
+                        <i class="pi pi-file-pdf" aria-hidden="true"></i>
                       </button>
                       <button type="button" class="eliminar" [disabled]="ocupado()" (click)="eliminar(equipo)"
-                        [attr.aria-label]="'Eliminar equipo ' + equipo.codigo">
-                        Eliminar
+                        [attr.aria-label]="'Eliminar equipo ' + equipo.codigo"
+                        [attr.title]="'Eliminar ' + equipo.codigo">
+                        <i class="pi pi-trash" aria-hidden="true"></i>
                       </button>
                     </div>
                   </td>
@@ -409,6 +551,7 @@
     </div>
   </main>
 </div>
+}
 <dialog #dialogoEliminar class="modal-eliminar" aria-labelledby="titulo-eliminar"
   aria-describedby="descripcion-eliminar advertencia-eliminar" [attr.aria-busy]="eliminando()"
   (cancel)="cancelarEliminar($event)" (close)="alCerrarEliminar()">
@@ -470,8 +613,22 @@
   </div>
 </dialog>
 
-<section id="informe-equipo" class="informe-imprimir" aria-label="Informe del equipo">
-  @if (equipoInforme(); as equipo) {
+<section id="informe-equipo" class="informe-imprimir" [class.informe-visible]="vista() === 'informe'"
+  [class.oculto-etiqueta]="modoEtiqueta()" aria-label="Informe del equipo">
+  <div class="acciones-informe">
+    <button type="button" class="secundario" (click)="volverDelInforme()">Volver al inventario</button>
+    @if (equipoInforme()) {
+    <button type="button" class="secundario" (click)="imprimirEtiqueta()">Imprimir etiqueta 2 × 1 pulg.</button>
+    <button type="button" class="secundario" (click)="descargarQr()">Descargar QR del informe</button>
+    <button type="button" class="primario" (click)="imprimirInforme()">Imprimir informe / PDF</button>
+    }
+  </div>
+  @if (esError() && mensaje()) {
+  <p class="mensaje error visible" role="alert">{{ mensaje() }}</p>
+  }
+  @if (cargandoInforme()) {
+  <p class="cargando" role="status">Cargando informe del equipo…</p>
+  } @else if (equipoInforme(); as equipo) {
   <header class="cabecera-informe">
     <div class="identidad-informe">
       <img class="logo-informe" src="/favicon.svg" alt="Logo SIET">
@@ -480,7 +637,16 @@
         <h1>Informe del equipo</h1>
       </div>
     </div>
-    <div class="codigo-informe">{{ equipo.codigo }}</div>
+    <div class="codigos-informe">
+      <div class="codigo-informe">
+        <strong>{{ equipo.codigo }}</strong>
+        <img [src]="codigoBarras()" [alt]="'Código de barras del equipo ' + equipo.codigo">
+      </div>
+      <div class="qr-informe">
+        <img [src]="codigoQr()" [alt]="'Código QR para abrir el informe de ' + equipo.codigo">
+        <span>Escanea para abrir este informe</span>
+      </div>
+    </div>
   </header>
 
   <table class="tabla-informe">
@@ -515,5 +681,13 @@
   } @else {
   <p>El equipo no tiene mantenimientos registrados.</p>
   }
+  }
+</section>
+
+<section class="etiqueta-impresion" [class.etiqueta-activa]="modoEtiqueta()" aria-label="Etiqueta del equipo">
+  @if (equipoInforme(); as equipo) {
+  <strong>{{ equipo.codigo }}</strong>
+  <img [src]="codigoBarras()" [alt]="'Código de barras del equipo ' + equipo.codigo">
+  <span>{{ equipo.nombre }}</span>
   }
 </section>

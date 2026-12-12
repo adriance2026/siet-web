@@ -5,9 +5,9 @@ import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Va
 import { firstValueFrom } from 'rxjs';
 import { MessageService } from 'primeng/api';
 import { Toast } from 'primeng/toast';
-import { Auditoria, Equipo, EquipoApi, Mantenimiento } from './equipo-api';
+import { Auditoria, Equipo, EquipoApi, Mantenimiento, Usuario } from './equipo-api';
 
-type Vista = 'inicio' | 'registro' | 'inventario' | 'bitacora' | 'auditoria';
+type Vista = 'inicio' | 'registro' | 'inventario' | 'bitacora' | 'auditoria' | 'informe' | 'usuarios';
 
 // Validar el texto después de quitar espacios externos, como hace la API.
 function textoValido(minimo: number, maximo: number, obligatorio = false, multilinea = false): ValidatorFn {
@@ -54,14 +54,25 @@ export class App implements OnInit {
   protected readonly idEdicion = signal<number | null>(null);
   protected readonly equipoBitacora = signal<Equipo | null>(null);
   protected readonly mantenimientos = signal<Mantenimiento[]>([]);
+  protected readonly mantenimientoExpandido = signal<number | null>(null);
   protected readonly cargandoBitacora = signal(false);
   protected readonly guardandoBitacora = signal(false);
   protected readonly auditoria = signal<Auditoria[]>([]);
   protected readonly cargandoAuditoria = signal(false);
+  protected readonly usuario = signal<Usuario | null>(null);
+  protected readonly comprobandoSesion = signal(true);
+  protected readonly iniciandoSesion = signal(false);
+  protected readonly errorAutenticacion = signal('');
+  protected readonly usuarios = signal<Usuario[]>([]);
+  protected readonly cargandoUsuarios = signal(false);
+  protected readonly guardandoUsuario = signal(false);
   protected readonly temaOscuro = signal(false);
   protected readonly equipoInforme = signal<Equipo | null>(null);
   protected readonly mantenimientosInforme = signal<Mantenimiento[]>([]);
+  protected readonly codigoBarras = signal('');
+  protected readonly codigoQr = signal('');
   protected readonly cargandoInforme = signal(false);
+  protected readonly modoEtiqueta = signal(false);
   protected readonly consulta = signal('');
   protected readonly filtroEstado = signal('');
   protected readonly categorias = ['Computadora', 'Impresora', 'Proyector', 'Router', 'Otro'];
@@ -89,6 +100,19 @@ export class App implements OnInit {
     resultado: ['', [Validators.required, Validators.pattern(/^(Operativo|Pendiente|Fuera de servicio)$/)]]
   });
 
+  protected readonly formularioLogin = this.fb.nonNullable.group({
+    username: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(50),
+      Validators.pattern(/^[A-Za-z0-9._-]+$/)]],
+    password: ['', [Validators.required]]
+  });
+
+  protected readonly formularioUsuario = this.fb.nonNullable.group({
+    username: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(50),
+      Validators.pattern(/^[A-Za-z0-9._-]+$/)]],
+    nombre: ['', textoValido(2, 100, true)],
+    password: ['', [Validators.required, Validators.minLength(12), Validators.maxLength(128)]]
+  });
+
   protected readonly resumen = computed(() => [
     { titulo: 'Total de equipos', valor: this.equipos().length, clase: 'azul' },
     { titulo: 'Disponibles', valor: this.equipos().filter(e => e.estado === 'Disponible').length, clase: 'verde' },
@@ -113,7 +137,65 @@ export class App implements OnInit {
     const guardado = localStorage.getItem('siet-tema');
     this.temaOscuro.set(guardado === 'oscuro');
     document.documentElement.dataset['tema'] = this.temaOscuro() ? 'oscuro' : 'claro';
-    void this.cargar();
+    void this.restaurarSesion();
+  }
+
+  private async restaurarSesion(): Promise<void> {
+    try {
+      this.usuario.set(await firstValueFrom(this.api.sesionActual()));
+      await this.abrirVistaInicial();
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 401) {
+        this.usuario.set(null);
+      } else {
+        this.errorAutenticacion.set(this.descripcionError(error));
+      }
+    } finally {
+      this.comprobandoSesion.set(false);
+    }
+  }
+
+  private async abrirVistaInicial(): Promise<void> {
+    const idInforme = new URLSearchParams(window.location.search).get('informe');
+    if (idInforme !== null) {
+      this.vista.set('informe');
+      await this.cargarInformeCompartido(idInforme);
+    } else {
+      await this.cargar();
+    }
+  }
+
+  protected async ingresar(): Promise<void> {
+    this.formularioLogin.markAllAsTouched();
+    if (this.formularioLogin.invalid || this.iniciandoSesion()) return;
+    this.iniciandoSesion.set(true);
+    this.errorAutenticacion.set('');
+    try {
+      this.usuario.set(await firstValueFrom(
+        this.api.iniciarSesion(this.formularioLogin.getRawValue())
+      ));
+      this.formularioLogin.reset();
+      await this.abrirVistaInicial();
+    } catch (error) {
+      this.errorAutenticacion.set(this.descripcionError(error));
+    } finally {
+      this.iniciandoSesion.set(false);
+    }
+  }
+
+  protected async salir(): Promise<void> {
+    try {
+      await firstValueFrom(this.api.cerrarSesion());
+      this.usuario.set(null);
+      this.equipos.set([]);
+      this.vista.set('inicio');
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 401) {
+        this.usuario.set(null);
+      } else {
+        this.mostrar(this.descripcionError(error), true);
+      }
+    }
   }
 
   protected cambiarTema(): void {
@@ -125,8 +207,41 @@ export class App implements OnInit {
 
   protected cambiarVista(vista: Vista): void {
     if (this.ocupado()) return;
+    if (vista === 'usuarios' && this.usuario()?.rol !== 'ADMIN') return;
     this.vista.set(vista);
     if (vista === 'auditoria') void this.cargarAuditoria();
+    if (vista === 'usuarios') void this.cargarUsuarios();
+  }
+
+  protected async cargarUsuarios(): Promise<void> {
+    if (this.cargandoUsuarios()) return;
+    this.cargandoUsuarios.set(true);
+    try {
+      this.usuarios.set(await firstValueFrom(this.api.listarUsuarios()));
+    } catch (error) {
+      this.mostrar(this.descripcionError(error), true);
+    } finally {
+      this.cargandoUsuarios.set(false);
+    }
+  }
+
+  protected async crearUsuario(): Promise<void> {
+    this.formularioUsuario.markAllAsTouched();
+    if (this.formularioUsuario.invalid || this.guardandoUsuario()) return;
+    const datos = this.formularioUsuario.getRawValue();
+    datos.username = datos.username.trim().toLowerCase();
+    datos.nombre = datos.nombre.trim();
+    this.guardandoUsuario.set(true);
+    try {
+      await firstValueFrom(this.api.crearUsuario(datos));
+      this.formularioUsuario.reset();
+      this.mostrar('Usuario creado correctamente.');
+      await this.cargarUsuarios();
+    } catch (error) {
+      this.mostrar(this.descripcionError(error), true);
+    } finally {
+      this.guardandoUsuario.set(false);
+    }
   }
 
   protected async cargarAuditoria(): Promise<void> {
@@ -232,6 +347,7 @@ export class App implements OnInit {
   protected abrirBitacora(equipo: Equipo): void {
     if (this.ocupado()) return;
     this.equipoBitacora.set(equipo);
+    this.mantenimientoExpandido.set(null);
     this.formularioMantenimiento.reset({
       fecha: new Date().toISOString().slice(0, 10),
       tipo: 'Preventivo',
@@ -243,21 +359,100 @@ export class App implements OnInit {
     void this.cargarBitacora();
   }
 
-  protected async imprimirInforme(equipo: Equipo): Promise<void> {
+  protected alternarDetalleMantenimiento(id: number): void {
+    this.mantenimientoExpandido.update(actual => actual === id ? null : id);
+  }
+
+  protected async abrirInforme(equipo: Equipo): Promise<void> {
     if (this.cargandoInforme()) return;
     this.cargandoInforme.set(true);
-    this.equipoInforme.set(equipo);
-    this.mantenimientosInforme.set([]);
     try {
-      this.mantenimientosInforme.set(
-        await firstValueFrom(this.api.listarMantenimientos(equipo.id))
-      );
+      const mantenimientos = await firstValueFrom(this.api.listarMantenimientos(equipo.id));
+      await this.prepararInforme(equipo, mantenimientos);
     } catch (error) {
       this.mostrar(this.descripcionError(error), true);
     } finally {
       this.cargandoInforme.set(false);
-      setTimeout(() => window.print(), 0);
     }
+  }
+
+  protected volverDelInforme(): void {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('informe');
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    this.vista.set('inventario');
+    if (!this.equipos().length) void this.cargar();
+  }
+
+  protected imprimirInforme(): void {
+    window.print();
+  }
+
+  protected imprimirEtiqueta(): void {
+    window.addEventListener('afterprint', () => {
+      this.modoEtiqueta.set(false);
+    }, { once: true });
+    this.modoEtiqueta.set(true);
+    setTimeout(() => window.print(), 0);
+  }
+
+  protected descargarQr(): void {
+    const equipo = this.equipoInforme();
+    const qr = this.codigoQr();
+    if (!equipo || !qr) return;
+    const enlace = document.createElement('a');
+    enlace.href = qr;
+    enlace.download = `informe-${equipo.codigo}-qr.png`;
+    enlace.click();
+  }
+
+  private async cargarInformeCompartido(idTexto: string): Promise<void> {
+    if (!/^[1-9]\d*$/.test(idTexto)) {
+      this.mostrar('El enlace del informe no contiene un identificador de equipo válido.', true);
+      return;
+    }
+    this.cargandoInforme.set(true);
+    try {
+      const id = Number(idTexto);
+      const [equipo, mantenimientos] = await Promise.all([
+        firstValueFrom(this.api.obtener(id)),
+        firstValueFrom(this.api.listarMantenimientos(id))
+      ]);
+      await this.prepararInforme(equipo, mantenimientos);
+    } catch (error) {
+      this.mostrar(this.descripcionError(error), true);
+    } finally {
+      this.cargandoInforme.set(false);
+    }
+  }
+
+  private async prepararInforme(equipo: Equipo, mantenimientos: Mantenimiento[]): Promise<void> {
+    const [{ default: QRCode }, { default: JsBarcode }] = await Promise.all([
+      import('qrcode'),
+      import('jsbarcode')
+    ]);
+    const url = new URL(window.location.href);
+    url.searchParams.set('informe', String(equipo.id));
+    const qr = await QRCode.toDataURL(url.toString(), {
+      errorCorrectionLevel: 'M',
+      margin: 2,
+      width: 320
+    });
+    const canvas = document.createElement('canvas');
+    JsBarcode(canvas, equipo.codigo, {
+      format: 'CODE128',
+      displayValue: false,
+      height: 56,
+      width: 2,
+      margin: 2
+    });
+
+    this.equipoInforme.set(equipo);
+    this.mantenimientosInforme.set(mantenimientos);
+    this.codigoBarras.set(canvas.toDataURL('image/png'));
+    this.codigoQr.set(qr);
+    this.vista.set('informe');
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
   }
 
   protected async cargarBitacora(): Promise<void> {

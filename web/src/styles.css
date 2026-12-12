@@ -212,9 +212,274 @@ textarea {
     filter: none;
 }
 
+.informe-imprimir {
+    display: none;
+}
+
+.informe-imprimir.informe-visible {
+    display: block;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 28px;
+    color: #111827;
+    font-family: Arial, sans-serif;
+}
+
+.acciones-informe {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 24px;
+}
+
+.cabecera-informe {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    border-bottom: 3px solid #315de0;
+    padding-bottom: 12px;
+    margin-bottom: 20px;
+}
+
+.identidad-informe {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.logo-informe {
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+}
+
+.cabecera-informe h1 {
+    margin: 4px 0 0;
+    color: #172554;
+}
+
+.marca-informe {
+    margin: 0;
+    color: #315de0;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.codigos-informe {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.codigo-informe {
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    min-width: 180px;
+    border: 2px solid #315de0;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-weight: 700;
+}
+
+.codigo-informe img {
+    display: block;
+    width: 100%;
+    height: 48px;
+    object-fit: fill;
+}
+
+.qr-informe {
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    width: 104px;
+    text-align: center;
+    font-size: 10px;
+}
+
+.qr-informe img {
+    display: block;
+    width: 88px;
+    height: 88px;
+}
+
+.etiqueta-impresion {
+    display: none;
+}
+
+.auth-page {
+    display: grid;
+    min-height: 100vh;
+    place-items: center;
+    padding: 24px;
+    background: #f5f7fb;
+}
+
+.auth-card {
+    width: min(440px, 100%);
+    padding: 32px;
+    border: 1px solid #dfe6ef;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 12px 36px #20375412;
+}
+
+.auth-card .marca {
+    padding: 0 0 22px;
+}
+
+.auth-card h1 {
+    margin-bottom: 8px;
+}
+
+.auth-card form {
+    display: grid;
+    gap: 16px;
+}
+
+.auth-card form button {
+    width: 100%;
+}
+
+.error-auth {
+    margin: 18px 0;
+    padding: 12px;
+    border: 1px solid #e5b3ac;
+    border-radius: 9px;
+    background: #fff0ee;
+    color: #8d241b;
+}
+
+.usuario-actual {
+    color: #34475f;
+    font-weight: 650;
+}
+
+.boton-salir {
+    min-height: 36px;
+    padding: 7px 11px;
+    border: 1px solid #cbd5e3;
+    background: #fff;
+    color: #243952;
+    font-size: 12px;
+}
+
+.usuarios-layout {
+    display: grid;
+    grid-template-columns: minmax(260px, .75fr) minmax(0, 1.25fr);
+    gap: 20px;
+}
+
+.usuarios-layout form {
+    display: grid;
+    gap: 16px;
+}
+
+.usuarios-layout fieldset {
+    display: grid;
+    gap: 16px;
+}
+
+.usuarios-layout table {
+    min-width: 560px;
+}
+
+.mantenimiento-toggle {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+}
+
+.mantenimiento-toggle > span:first-child {
+    display: grid;
+    gap: 4px;
+}
+
+.detalle-mantenimiento {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid #e1e7f0;
+}
+
+.detalle-mantenimiento p {
+    margin: 6px 0 0;
+}
+
+@media print {
+    @page etiqueta {
+        size: 2in 1in;
+        margin: 0;
+    }
+
+    .informe-imprimir.oculto-etiqueta {
+        display: none !important;
+    }
+
+    .etiqueta-impresion.etiqueta-activa {
+        display: flex;
+        page: etiqueta;
+        width: 2in;
+        height: 1in;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        gap: 1px;
+        overflow: hidden;
+        padding: 0.06in;
+        color: #000;
+        font-family: Arial, sans-serif;
+        text-align: center;
+    }
+
+    .etiqueta-impresion strong,
+    .etiqueta-impresion span {
+        max-width: 100%;
+        overflow: hidden;
+        line-height: 1;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .etiqueta-impresion strong {
+        font-size: 9pt;
+    }
+
+    .etiqueta-impresion img {
+        display: block;
+        width: 100%;
+        height: 0.57in;
+        object-fit: fill;
+    }
+
+    .etiqueta-impresion span {
+        font-size: 7pt;
+    }
+}
+
 @media (max-width: 480px) {
     .modal-contenido {
         padding: 20px;
+    }
+
+    @media (max-width: 900px) {
+        .usuarios-layout {
+            grid-template-columns: 1fr;
+        }
+
+        .usuario-actual {
+            display: none;
+        }
     }
 
     .modal-acciones {
